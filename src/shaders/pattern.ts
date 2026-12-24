@@ -1,0 +1,264 @@
+/* Retro grid: the striped sun and the moving floor of an old video game. */
+export const RETRO_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float y = rp.y / ref.y, wd = ref.x / ref.y, x = rp.x / ref.y - kp[0] * wd, u = 1.0 / ref.y, HZ = kp[1], up = HZ - y;
+    g = 0.0; a = 0.0;
+    if (up > 0.0) {
+        vec2 so = vec2(x, up - 0.62 * kp[2]);
+        float sd = length(so), R = kp[2], disc = smoothstep(R + u, R - u, sd), v = clamp((so.y + R) / (2.0 * R), 0.0, 1.0);
+        // The gaps between the stripes get wider towards the bottom.
+        float st = fract(v * 13.0 - 0.05 * t), gapw = mix(0.62, 0.0, smoothstep(0.0, 0.62, v)) * kp[3], aa = 13.0 * u / (2.0 * R);
+        float cut = 1.0 - smoothstep(gapw - aa, gapw + aa, st); if (gapw <= 0.01) cut = 0.0;
+        disc *= 1.0 - cut;
+        float halo = exp(-max(sd - R, 0.0) * 5.0);
+        g = 0.05 + 0.28 * halo * (1.0 - smoothstep(R, R - 0.02, sd)) + 0.22 * exp(-up * 7.0) + sky(vec2(x, up), u, kp[6]) * (1.0 - halo * 0.8) * smoothstep(0.0, 0.2, up);
+        a = 0.7 * halo + 0.6 * exp(-up * 7.0);
+        g = mix(g, 0.62 + 0.34 * v, disc); a = max(a, disc * mix(1.0, 0.75, v)); hot = disc * 0.62 * smoothstep(0.35, 1.0, v);
+        ink = 0.35 * (1.0 - halo) * smoothstep(0.0, 0.5, up);
+        // Mountains with a wire mesh.
+        if (kp[5] > 0.0) {
+            for (int i = 0; i < 2; i++) {
+                float f = float(i), n = 7.0 + 4.0 * f, xx = (x + 3.0 * wd + 0.37 * f) * n, c = floor(xx), fr = fract(xx), side_ = smoothstep(0.10, 0.75, abs(x) / (0.5 * wd));
+                float ha = hash(vec2(c, 3.0 + f)), hb = hash(vec2(c + 1.0, 3.0 + f)), h = mix(ha, hb, fr) * (0.10 + 0.95 * side_) * mix(0.26, 0.13, f) * kp[5];
+                float in_ = smoothstep(-u, u, h - up);
+                float slp = (hb - ha) * n * 0.25, ln1 = ln((h - up) / u / sqrt(1.0 + slp * slp), 1.6 * lw());
+                float w1 = ln(fr / n / u, 1.0) + ln((1.0 - fr) / n / u, 1.0) + ln((fr - up / max(h, 1e-3) * 0.999) / n / u * 0.7, 1.0);
+                g = mix(g, 0.05 + 0.05 * f, in_); a *= 1.0 - in_; hot *= 1.0 - in_; ink = mix(ink, 0.75, in_);
+                float l = clamp(ln1 + 0.30 * w1 * in_, 0.0, 1.0); g += 0.60 * l; a = max(a, 0.85 * l);
+            }
+        }
+    } else {
+        float d = -up + 0.0025, z = 0.16 / d, n = kp[4], X = x * z * n * 0.62, Z = z * n * 0.62 + 0.35 * t * kp[7];
+        float gx = u * z * n * 0.62 * sqrt(1.0 + x * x / (d * d)), gz = u * z / d * n * 0.62;
+        float dx = abs(fract(X - 0.5) - 0.5) / gx, dz = abs(fract(Z - 0.5) - 0.5) / gz, w = lw() * (0.8 + 1.8 * smoothstep(0.0, 0.5, d));
+        float lx = (1.0 - smoothstep(0.5 * w, 0.5 * w + 1.0, dx)) * smoothstep(0.45, 0.12, gx), lz = (1.0 - smoothstep(0.5 * w, 0.5 * w + 1.0, dz)) * smoothstep(0.45, 0.12, gz);
+        float gl = 0.30 * exp(-dx * gx * 14.0) + 0.30 * exp(-dz * gz * 14.0);
+        float L = max(lx, lz), hz = exp(-d * 16.0), refl = exp(-abs(x) * (3.0 + 5.0 * d) / max(kp[2] * 3.0, 0.05)) * exp(-d * 3.0);
+        g = 0.05 + 0.62 * L + 0.32 * gl * smoothstep(0.45, 0.10, gz) + 0.38 * hz + 0.24 * refl;
+        a = clamp(0.95 * L + 0.8 * hz + 0.7 * refl + gl, 0.0, 1.0); hot = 0.30 * L * smoothstep(0.02, 0.3, d) + 0.25 * hz * refl;
+        ink = 0.65 * (1.0 - clamp(L + hz + refl + gl, 0.0, 1.0));
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Quasicrystal: waves from many directions. The pattern has order, but it
+ * never repeats. */
+export const QUASI_FIELD = `
+float wave(vec2 q) {
+    float s = 0.0, N = kp[0];
+    for (int i = 0; i < 11; i++) {
+        float fi = float(i); if (fi >= N) break;
+        float an = 3.14159 * fi / N;
+        s += cos(dot(q, vec2(cos(an), sin(an))) + kp[4] * 0.9 * sin(0.045 * t * (0.7 + 0.8 * hash(vec2(fi, 2.0))) + 5.0 * fi));
+    }
+    return s / N;
+}
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float sc = kp[1] * 6.28318 / ref.y;
+    vec2 q = rot(0.004 * t * kp[4]) * (rp - 0.5 * ref) * sc;
+    float v = wave(q), vx = wave(q + vec2(sc, 0.0)) - v, vy = wave(q + vec2(0.0, sc)) - v, sl = length(vec2(vx, vy));
+    float n = kp[2], L = n > 0.0 ? (1.0 - smoothstep(0.3, 1.25, abs(fract(v * n) - 0.5) / max(sl * n, 1e-4) / lw())) * smoothstep(0.8, 0.35, sl * n) : 0.0;
+    float hi = smoothstep(0.10, 0.75, v), lo = smoothstep(-0.05, -0.42, v);
+    float slow = 0.45 + 0.75 * fbm(rp / ref.y * 1.6 + 0.015 * t);
+    float rel = clamp(0.5 - 0.45 * (vx + vy) / max(sc, 1e-5) , 0.0, 1.0);
+    g = 0.05 + kp[3] * slow * (0.62 * hi + 0.30 * rel * smoothstep(-0.3, 0.3, v)) + mix(0.95, 0.42, min(kp[3] * 2.0, 1.0)) * L * slow;
+    a = clamp(smoothstep(peak - 0.45, peak + 0.25, hi * slow + 0.25) * (0.3 + 0.7 * hi) + mix(0.8, 0.25, min(kp[3] * 2.0, 1.0)) * L, 0.0, 1.0);
+    hot = 0.60 * smoothstep(0.62, 1.0, v) * slow * kp[3];
+    ink = 0.60 * lo * kp[3];
+}
+`;
+
+/* Honeycomb: cells that rise and sink in a slow wave, lit from the side. */
+export const HEX_FIELD = `
+float cellH(vec2 id) { return clamp(0.5 + kp[2] * (fbm(id * 0.13 * kp[4] + vec2(0.05, 0.03) * t) - 0.5) * 2.6 + 0.16 * kp[2] * (hash(id + 0.5) - 0.5), 0.0, 1.0); }
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 p = (rp - 0.5 * ref) / ref.y * kp[0], R = vec2(1.0, 1.7320508), H = 0.5 * R;
+    float u = kp[0] / ref.y;
+    vec2 A = mod(p, R) - H, B = mod(p - H, R) - H, v = dot(A, A) < dot(B, B) ? A : B, id = floor((p - v) * 2.0 + 0.5);
+    vec2 q = abs(v);
+    float d = 0.5 - max(q.x, dot(q, vec2(0.5, 0.8660254)));     // the distance from the edge
+    float h = cellH(id), gapW = kp[1], ins = smoothstep(gapW - u, gapW + u, d);
+    vec2 nn = q.x > dot(q, vec2(0.5, 0.8660254)) ? vec2(sign(v.x), 0.0) : sign(v) * vec2(0.5, 0.8660254);
+    float bev = smoothstep(gapW + 0.075, gapW + 0.045, d) * ins, lit = dot(nn, vec2(-0.50, -0.866));
+    float grad = 0.5 - 0.55 * dot(v, vec2(0.50, 0.866));
+    float face = 0.05 + 0.62 * h * h * (0.70 + 0.6 * grad);
+    g = ins * (face + kp[3] * bev * max(lit, 0.0) * (0.18 + 0.55 * h));
+    float up = smoothstep(peak - 0.22, peak + 0.18, h);
+    a = ins * up;
+    hot = ins * (0.40 * smoothstep(0.80, 1.0, h) + 0.55 * kp[3] * bev * max(lit, 0.0) * up);
+    ink = max((1.0 - ins) * 0.95, ins * (0.45 * (1.0 - h) + 0.55 * kp[3] * bev * max(-lit, 0.0)));
+}
+`;
+
+/* A Julia set. The distance to the set gives thin, clean threads. */
+export const FRACTAL_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 z = obj(rp, kp[0], kp[1], kp[6]) / kp[2] * 1.25, dz = vec2(1.0, 0.0);
+    float u = 1.25 / (kp[2] * unit()), th = radians(kp[3]) + 0.035 * kp[5] * sin(0.11 * t), r2 = 0.0, n = 0.0, trap = 9.0;
+    vec2 c = kp[4] * (1.0 + 0.004 * kp[5] * sin(0.17 * t)) * vec2(cos(th), sin(th));
+    float esc = 0.0;
+    for (int i = 0; i < 140; i++) {
+        dz = 2.0 * vec2(z.x * dz.x - z.y * dz.y, z.x * dz.y + z.y * dz.x);
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        r2 = dot(z, z); trap = min(trap, r2);
+        if (r2 > 900.0) { esc = 1.0; break; }
+        n += 1.0;
+    }
+    float ins = (1.0 - esc) * step(dot(dz, dz), 1e-6);
+    esc = 1.0 - ins;
+    float d = esc * 0.5 * sqrt(r2 / max(dot(dz, dz), 1e-20)) * log(max(r2, 1.001));
+    float sm = n + 1.0 - log2(max(0.5 * log(max(r2, 1.001)), 1e-3));
+    float thread = 0.80 * exp(-d / (3.0 * u)), glow = exp(-d * 9.0), wide = exp(-d * 2.0);
+    float ld = log(max(d, 1e-6)), band = esc * (0.5 + 0.5 * cos(6.28318 * (ld * 1.2 + 0.06 * t))) * smoothstep(2.0 * u, 12.0 * u, d);
+    float s = smoothstep(4.0, 60.0, sm), wave = 0.42 + 0.58 * pow(0.5 + 0.5 * cos(sm * 0.42 - 0.25 * t), 1.5);
+    g = esc * (0.90 * thread * (0.4 + 0.6 * s) * wave + 0.42 * glow + 0.10 * wide + 0.28 * kp[7] * pow(band, 6.0) * wide);
+    a = esc * smoothstep(peak - 0.45, peak + 0.35, 0.35 + 0.55 * glow - 0.35 * thread * s + 0.25 * band * kp[7]) * smoothstep(0.0, 0.12, g);
+    hot = esc * thread * smoothstep(0.10, 0.8, s) * wave * wave;
+    ink = max(ins * (0.55 + 0.45 * smoothstep(0.0, 0.25, trap)), 0.45 * wide * (1.0 - glow));
+}
+`;
+
+/* A vinyl record. The grooves are rings, so a lamp gives two bright wedges
+ * that stand still while the label turns. */
+export const VINYL_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], 0.0) / kp[2];
+    float u = 1.0 / (kp[2] * unit()), r = length(q), th = atan(q.y, q.x), spin = 0.7 * t;
+    float disc = 1.0 - smoothstep(1.0 - u, 1.0 + u, r), LB = kp[6], la = radians(90.0 - kp[7]);
+    g = 0.0; a = 0.0;
+    ink = 0.35 * exp(-max(r - 1.0, 0.0) * 9.0) * (1.0 - disc);
+    if (r > 1.0 + u) return;
+    float x = (r - LB - 0.05) / (0.965 - LB - 0.05), play = step(0.0, x) * step(x, 1.0);
+    float tk = kp[5], ti = floor(x * tk), tf = fract(x * tk), gap = play * smoothstep(0.035, 0.012, min(tf, 1.0 - tf)) * step(0.02, x) * step(x, 0.98);
+    float loud = 0.55 + 0.75 * noise(vec2(x * 30.0, 3.0 + ti)) * (0.6 + 0.6 * hash(vec2(ti, 2.0)));
+    float G = kp[3], wob = 0.05 * (noise(vec2(r * 34.0, 1.0)) - 0.5) + 0.02 * sin(spin + r * 3.0);
+    float wdg = pow(abs(cos(th - la + wob)), 14.0) + 0.45 * pow(abs(cos(th - la - 1.15 + 2.0 * wob)), 40.0) + 0.05;
+    float ring = 0.5 + 0.5 * cos(6.28318 * r * G), rf = smoothstep(0.55, 0.20, G * u);
+    float fine = 0.65 + 0.70 * noise(vec2(r * G * 0.9, 7.0));
+    float L = wdg * kp[4] * mix(1.0, 0.35 + 1.1 * ring, rf) * fine * mix(1.0, loud, play) * mix(0.55, 1.0, play);
+    L *= mix(1.0, 0.35, gap);
+    float body = 0.035 + 0.03 * ring * rf * play;
+    g = body + 0.85 * L;
+    a = smoothstep(peak - 0.35, peak + 0.45, L * (0.55 + 0.6 * x));
+    hot = 0.75 * smoothstep(0.65, 1.35, L);
+    ink = 0.95 * (1.0 - clamp(L * 2.2, 0.0, 1.0));
+    float rim = smoothstep(4.0 * u + 0.008, 0.0, abs(r - 0.985));
+    g += 0.30 * rim * (0.3 + wdg);
+    // The label turns with the record.
+    float lab = 1.0 - smoothstep(LB - u, LB + u, r);
+    if (lab > 0.0) {
+        vec2 w = rot(spin) * q / LB;
+        float lr = length(w), hole = 1.0 - smoothstep(0.075 - u / LB, 0.075 + u / LB, lr), uu = u / LB;
+        float txt = 0.0;
+        for (int i = 0; i < 4; i++) {
+            float yy = 0.52 - 0.13 * float(i) - (i > 1 ? 0.62 : 0.0), hw = 0.50 - 0.12 * float(i > 1 ? i - 2 : 1 - i);
+            float inl = smoothstep(0.030 + uu, 0.030 - uu, abs(w.y - yy)) * step(abs(w.x), hw);
+            txt = max(txt, inl * step(0.32, noise(vec2(w.x * 26.0 + 31.0 * float(i), 2.0))));
+        }
+        float lr2 = max(ln((lr - 0.93) / uu, lw()), ln((lr - 0.30) / uu, lw()));
+        float lg = 0.50 + 0.10 * wdg + 0.05 * noise(w * 30.0);
+        g = mix(g, lg * (1.0 - 0.75 * max(txt, 0.7 * lr2)), lab);
+        a = mix(a, 1.0 - 0.6 * txt, lab); hot = mix(hot, 0.0, lab);
+        ink = mix(ink, max(0.65 * txt, hole), lab);
+        g *= 1.0 - hole; a *= 1.0 - hole;
+    }
+    g *= disc; a *= disc; hot *= disc; ink = mix(0.35, ink, disc);
+}
+`;
+
+/* Ink: a drop of ink that folds and curls in water. */
+export const INK_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = (rp - 0.5 * ref) / ref.y * kp[0], s = q;
+    float T = 0.035 * t;
+    vec2 w1 = vec2(fbm(q + T), fbm(q + vec2(5.2, 1.3) - T)) - 0.5;
+    vec2 w2 = vec2(fbm(q + 3.2 * kp[1] * w1 + vec2(1.7, 9.2) + 0.7 * T), fbm(q + 3.2 * kp[1] * w1 + vec2(8.3, 2.8) - 0.6 * T)) - 0.5;
+    float v = fbm(q + 3.4 * kp[1] * w2);
+    float d = smoothstep(0.50 - 0.30 * (1.0 - kp[2]) - 0.05, 0.62 + 0.25 * (1.0 - kp[2]), v + 0.20 * length(w2));
+    float fold = clamp(1.0 - abs(2.0 * fract(v * 5.0 + 2.0 * w2.x) - 1.0) * 1.5, 0.0, 1.0);
+    g = 0.05 + d * (0.22 + 0.95 * smoothstep(0.35, 0.72, v) * (0.6 + 0.8 * w2.x + 0.5)) * 0.62 + 0.38 * kp[3] * fold * fold * (0.25 + 0.75 * d);
+    a = smoothstep(peak - 0.35, peak + 0.25, 0.55 + 1.5 * w1.x + 0.5 * w2.y) * smoothstep(0.05, 0.6, d);
+    ink = 0.5 * (1.0 - smoothstep(0.0, 0.35, d));
+    hot = 0.35 * kp[3] * fold * fold * fold * d;
+}
+`;
+
+/* Mesh gradient: five soft blobs of light drift slowly on their own paths,
+ * and a slow noise bends their shapes. Two blobs carry the accent colour.
+ * Without dither a fine grain stays on top, as in a grainy gradient. */
+export const MESH_CORE = `
+void mesh(vec2 q, out float L, out float A, out float C) {
+    q += 0.25 * (vec2(fbm(q * 1.2 + 0.03 * t), fbm(q * 1.2 + vec2(5.2, 1.3) - 0.025 * t)) - 0.5);
+    float wd = ref.x / ref.y;
+    L = 0.0; A = 0.0; C = 0.0;
+    for (int k = 0; k < 5; k++) {
+        float fk = float(k);
+        vec2 c = vec2((0.30 + 0.5 * wd) * sin(0.031 * t * (1.0 + 0.37 * fk) + 2.1 * fk), 0.42 * cos(0.027 * t * (1.0 + 0.29 * fk) + 1.3 * fk + 0.5));
+        float r = (0.24 + 0.04 * fk) * kp[0];
+        float w = exp(-dot(q - c, q - c) / (r * r));
+        if (k == 0) L += 0.8 * w; else if (k < 3) A += w; else C += w;
+    }
+}
+void meshShade(float L, float A, float C, out float g, out float a) {
+    float tot = L + A + C + 0.05;
+    g = 0.06 + 0.90 * (1.0 - exp(-1.5 * (L + A + C)));
+    // Linear shares, so the colours blend into each other.
+    float k = 1.6 - peak;                    // Accent share
+    a = clamp(A / tot * k, 0.0, 1.0);
+    c2 = clamp(C / tot * k, 0.0, 1.0);
+    vivid = 1.0; ownC = 1.0;
+}
+`;
+
+export const MESH_FIELD = `
+void field(vec2 rp, vec2 p, float px, out float g, out float a) {
+    float L, A, C;
+    mesh((rp - 0.5 * ref) * px, L, A, C);
+    meshShade(L, A, C, g, a);
+    if (dith < 0.5) g += 0.05 * kp[1] * (h3(rp) - 0.5);   // the grain
+}
+`;
+
+/* Fluted glass: the mesh gradient seen through a sheet of
+ * vertical glass ribs. Each rib is a small lens: it shows a magnified,
+ * mirrored slice of what is behind it. A thin highlight and a dark groove
+ * mark each rib. */
+export const FLUTED_FIELD = `
+void field(vec2 rp, vec2 p, float px, out float g, out float a) {
+    float cell = floor(rp.x / ribW), u = fract(rp.x / ribW);
+    vec2 sp = vec2((cell + 0.5) * ribW + (0.5 - u) * ribW * 2.6, rp.y + 0.02 * ref.y * sin(6.2832 * u));
+    float L, A, C;
+    mesh((sp - 0.5 * ref) * px, L, A, C);
+    meshShade(L, A, C, g, a);
+    g *= 0.78 + 0.30 * sin(3.1416 * u);                       // round rib
+    g += 0.16 * exp(-pow((u - 0.22) / 0.06, 2.0));             // highlight
+    g *= 1.0 - 0.45 * kp[1] * exp(-pow(min(u, 1.0 - u) / 0.035, 2.0)); // groove
+    if (dith < 0.5) g += 0.03 * (h3(rp) - 0.5);
+}
+`;
+
+/* Paper: a calm sheet of handmade paper. Uneven pulp, long
+ * fibres in two directions and a fine tooth. A soft raking light moves
+ * slowly across the sheet. A few fibres carry the accent colour. */
+export const PAPER_FIELD = `
+void field(vec2 rp, vec2 p, float px, out float g, out float a) {
+    vec2 q = p * 18.0;
+    q += 0.6 * vec2(noise(q * 0.7), noise(q * 0.7 + 4.1));   // bends the fibres
+    float fibre = 0.0;
+    for (int k = 0; k < 4; k++) {
+        float an = 0.4 + 0.8 * float(k);
+        vec2 r = mat2(cos(an), sin(an), -sin(an), cos(an)) * q;
+        fibre += smoothstep(0.80, 0.93, noise(r * vec2(3.5, 30.0) + 3.3 * float(k)));
+    }
+    float pulp = fbm(p * 5.0);
+    float light = 0.5 + 0.5 * sin(0.05 * t + p.x * 0.8 - p.y * 0.5);
+    g = 0.08 + 0.26 * kp[1] * pulp * (0.7 + 0.3 * light) + 0.22 * kp[0] * fibre * (0.6 + 0.4 * light) + 0.07 * (h3(rp) - 0.5);
+    float f3 = noise(mat2(0.80, 0.60, -0.60, 0.80) * q * vec2(3.0, 34.0) + 19.0);
+    float lo = 0.82 + 0.15 * peak;
+    a = smoothstep(lo, lo + 0.04, f3);
+    g = max(g, 0.35 * a);
+    float half_ = step(0.5, noise(q * 0.9 + 31.0));
+    c2 = a * half_; a *= 1.0 - half_; ownC = 1.0;
+}
+`;

@@ -1,0 +1,249 @@
+/* The canvas sits at the back of the main note area. The layers between
+   the canvas and the note text are made see-through. Cards, callouts,
+   menus and the sidebars keep their own backgrounds. */
+:where(body.vaultscape-on) .workspace-split.mod-root { position: relative; }
+
+.workspace-split.mod-root > canvas.vaultscape-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+/* Side panels: a see-through canvas on top of the whole workspace. It
+   does not take clicks. Menus, pop-ups and windows stay above it. */
+.vaultscape-side {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+:where(body.vaultscape-on) .workspace-split.mod-root > :not(.vaultscape-canvas) { position: relative; z-index: 1; }
+:where(body.vaultscape-on) .workspace-split.mod-root > .workspace-leaf-resize-handle { position: absolute; }
+
+body.vaultscape-on .workspace-split.mod-root,
+body.vaultscape-on .workspace-split.mod-root .workspace-tabs,
+body.vaultscape-on .workspace-split.mod-root .workspace-tab-container,
+body.vaultscape-on .workspace-split.mod-root .workspace-leaf,
+body.vaultscape-on .workspace-split.mod-root .workspace-leaf-content,
+body.vaultscape-on .workspace-split.mod-root .view-content,
+body.vaultscape-on .workspace-split.mod-root .view-header,
+body.vaultscape-on .workspace-split.mod-root .markdown-reading-view,
+body.vaultscape-on .workspace-split.mod-root .markdown-preview-view,
+body.vaultscape-on .workspace-split.mod-root .markdown-source-view,
+body.vaultscape-on .workspace-split.mod-root .cm-editor,
+body.vaultscape-on .workspace-split.mod-root .cm-scroller {
+  /* !important: the Border theme sets the tab container with a stronger rule. */
+  background-color: transparent !important;
+}
+
+/* The Border theme colours the tab container with an !important rule that
+   is stronger than the one above. It reads this variable, so empty it. */
+body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
+  --background-mod-root-split: transparent;
+}
+
+/* Measures the readable line width. */
+:where(body.vaultscape-on) .workspace-split.mod-root > .vaultscape-probe { position: absolute; visibility: hidden; width: var(--file-line-width, 700px); }
+
+/* Without dots, the soft styles are drawn smaller and scaled up. */
+.workspace-split.mod-root > canvas.vaultscape-canvas.vaultscape-smooth,
+.vaultscape-side.vaultscape-smooth { image-rendering: auto; }
+
+/* Settings tab: a live picture that stays in view, the
+   styles in groups, and compact slider rows. Flat buttons with a thin
+   edge. The accent colour marks only what is selected. */
+.vaultscape-tab { --vaultscape-gap: 6px; --vaultscape-edge: 1px solid var(--background-modifier-border); }
+
+.vaultscape-preview {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  width: 100%;
+  max-height: 200px;
+  overflow: hidden;
+  border: var(--vaultscape-edge);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  /* Hides what scrolls past in the empty edge above the picture. */
+  box-shadow: 0 -60px 0 0 var(--background-primary);
+}
+.vaultscape-preview canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.vaultscape-preview canvas.can-drag { cursor: grab; touch-action: none; }
+.vaultscape-preview canvas.can-drag:active { cursor: grabbing; }
+.vaultscape-preview-text {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 36%;
+  height: fit-content;
+  pointer-events: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+.vaultscape-preview-text div:first-child { font-weight: 600; font-size: var(--font-ui-medium); }
+.vaultscape-preview-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  pointer-events: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.vaultscape-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px; }
+.vaultscape-tab button.vaultscape-chip {
+  height: auto;
+  padding: 2px 10px;
+  border: var(--vaultscape-edge);
+  border-radius: 99px;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.vaultscape-tab button.vaultscape-chip.is-active { border-color: var(--interactive-accent); color: var(--text-normal); }
+.vaultscape-tab button.vaultscape-chip:active { transform: scale(0.97); }
+
+.vaultscape-tab button.vaultscape-add { border-style: dashed; }
+.vaultscape-tab button.vaultscape-own { margin-right: -4px; }
+.vaultscape-tab button.vaultscape-x { width: 20px; height: 22px; padding: 3px; background: transparent; box-shadow: none; color: var(--text-faint); }
+.vaultscape-tab input.vaultscape-look-name { width: 170px; height: 24px; border-radius: 99px; padding: 4px 12px; font-size: var(--font-ui-small); }
+
+.vaultscape-tab .vaultscape-top { margin: 6px 0 2px; align-items: center; }
+
+/* The options for every style, in two parts that fold. */
+.vaultscape-cols.vaultscape-boxes { gap: 8px 16px; margin: 4px 0 12px; }
+.vaultscape-box { align-self: start; padding: 4px 12px 6px; border: var(--vaultscape-edge); border-radius: var(--radius-m); }
+.vaultscape-box > summary { padding: 3px 0; font-size: var(--font-ui-small); font-weight: 600; cursor: pointer; }
+
+/* Your own pictures. */
+.vaultscape-tab .setting-item.vaultscape-folder { min-height: 28px; padding: 2px 0; border: 0; background: transparent; }
+.vaultscape-tab .vaultscape-folder .setting-item-name { font-size: var(--font-ui-small); }
+.vaultscape-tab .vaultscape-folder .setting-item-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vaultscape-tab .vaultscape-folder input[type="text"] { width: 200px; height: 26px; font-size: var(--font-ui-small); }
+.vaultscape-tab input.vaultscape-file { display: none; }
+.vaultscape-tab button.vaultscape-again { width: 24px; height: 24px; padding: 4px; background: transparent; box-shadow: none; color: var(--text-muted); }
+.vaultscape-tab .vaultscape-mine .vaultscape-note { margin: 2px 0 8px; }
+.vaultscape-tab button.vaultscape-style-card { position: relative; }
+.vaultscape-tab .vaultscape-style-card .vaultscape-film {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+}
+.vaultscape-film svg { width: 10px; height: 10px; }
+
+.vaultscape-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
+  gap: var(--vaultscape-gap);
+  margin: 0 0 12px;
+}
+.vaultscape-tab button.vaultscape-style-card {
+  display: block;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  white-space: normal;
+  border: var(--vaultscape-edge);
+  border-radius: var(--radius-m);
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.vaultscape-style-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--background-primary); }
+.vaultscape-style-card img:not([src]) { visibility: hidden; }
+.vaultscape-style-card div { padding: 2px 6px 3px; font-size: var(--font-ui-smaller); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vaultscape-tab button.vaultscape-style-card.is-active { border-color: var(--interactive-accent); outline: 1px solid var(--interactive-accent); }
+.vaultscape-style-card.is-active div { color: var(--text-normal); }
+
+.vaultscape-tab .setting-item.vaultscape-head { margin: 0 0 4px; padding: 0; border: 0; background: transparent; }
+.vaultscape-tab .vaultscape-head .setting-item-name { font-size: var(--font-ui-medium); font-weight: 600; }
+.vaultscape-tab .vaultscape-head .setting-item-control { display: flex; flex-wrap: wrap; gap: 5px; }
+.vaultscape-tab .setting-item.vaultscape-head-all { margin-top: 10px; padding-top: 10px; border-top: var(--vaultscape-edge); border-radius: 0; }
+.vaultscape-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 28px; }
+
+.vaultscape-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 42%) 40px 20px;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.vaultscape-row-name { font-size: var(--font-ui-small); line-height: 1.25; }
+/* On the computer the explanation shows when you point at the row. */
+body:not(.is-phone) .vaultscape-row-desc,
+body:not(.is-phone) .vaultscape-tab .vaultscape-cols .setting-item-description { display: none; }
+.vaultscape-row-desc { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.vaultscape-tab .vaultscape-row input.slider { width: 100%; margin: 0; }
+.vaultscape-tab input.vaultscape-num {
+  width: 100%;
+  height: 24px;
+  padding: 0 4px;
+  text-align: right;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border-color: transparent;
+  appearance: textfield;
+}
+.vaultscape-tab input.vaultscape-num::-webkit-inner-spin-button { display: none; }
+.vaultscape-tab input.vaultscape-num:focus { border-color: var(--interactive-accent); }
+.vaultscape-tab button.vaultscape-reset { width: 20px; height: 22px; padding: 3px; background: transparent; box-shadow: none; color: var(--text-faint); }
+.vaultscape-tab button.vaultscape-reset.is-off { visibility: hidden; }
+
+.vaultscape-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; }
+.vaultscape-tab button.vaultscape-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--background-primary);
+  background: var(--vaultscape-swatch);
+  box-shadow: 0 0 0 1px var(--background-modifier-border);
+  cursor: pointer;
+}
+.vaultscape-tab button.vaultscape-swatch.is-active { box-shadow: 0 0 0 2px var(--text-normal); }
+.vaultscape-own-colour { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: pointer; }
+.vaultscape-own-colour.is-active { color: var(--text-normal); }
+.vaultscape-tab input.vaultscape-swatch-free { width: 20px; height: 20px; padding: 0; border: 1px dashed var(--text-faint); border-radius: 50%; background: transparent; cursor: pointer; appearance: none; }
+.vaultscape-tab input.vaultscape-swatch-free::-webkit-color-swatch-wrapper { padding: 3px; }
+.vaultscape-tab input.vaultscape-swatch-free::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.vaultscape-own-colour.is-active input.vaultscape-swatch-free { border: 2px solid var(--text-normal); }
+
+.vaultscape-tab .vaultscape-cols .setting-item { min-height: 28px; padding: 2px 0; border: 0; }
+.vaultscape-tab .vaultscape-cols .setting-item-name { font-size: var(--font-ui-small); }
+.vaultscape-tab .vaultscape-cols select.dropdown { height: 24px; font-size: var(--font-ui-smaller); }
+
+.vaultscape-tab .vaultscape-note:empty { display: none; }
+.vaultscape-tab .vaultscape-note { margin: -2px 0 4px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+
+@media (hover: hover) and (pointer: fine) {
+  .vaultscape-tab button.vaultscape-chip:hover { color: var(--text-normal); border-color: var(--text-faint); }
+  .vaultscape-tab button.vaultscape-style-card:hover { border-color: var(--text-faint); }
+  .vaultscape-tab button.vaultscape-reset:hover { color: var(--text-normal); }
+  .vaultscape-tab input.vaultscape-num:hover { border-color: var(--background-modifier-border); }
+}
+/* Phone: larger targets, and a lower picture so that the sliders show. */
+.is-phone .vaultscape-preview { max-height: 150px; }
+.is-phone .vaultscape-preview-text { width: 60%; }
+.is-phone .vaultscape-tab button.vaultscape-chip { padding: 8px 14px; }
+.is-phone .vaultscape-box > summary { padding: 10px 0; }
+.is-phone .vaultscape-tab button.vaultscape-again { width: 44px; height: 44px; }
+.is-phone .vaultscape-tab .vaultscape-folder input[type="text"] { height: 44px; }
+.is-phone .vaultscape-tab .vaultscape-cols .setting-item { min-height: 44px; }
+.is-phone .vaultscape-row { min-height: 44px; grid-template-columns: minmax(0, 1fr) 40% 48px 32px; }
+.is-phone .vaultscape-tab button.vaultscape-swatch, .is-phone .vaultscape-tab input.vaultscape-swatch-free { width: 40px; height: 40px; }
+.is-phone .vaultscape-tab button.vaultscape-x { width: 36px; height: 44px; }
+.is-phone .vaultscape-tab input.vaultscape-look-name { height: 44px; }
+.is-phone .vaultscape-tab button.vaultscape-reset { width: 32px; height: 44px; }
