@@ -12,17 +12,22 @@ export default class VaultscapePlugin extends Plugin {
     readonly saveSoon = debounce(() => { void this.saveSettings(); }, 250, true);
     private readonly watched = new WeakSet<Document>();
     private pointerAt = "";
+    private unloaded = false;
 
     async onload(): Promise<void> {
         this.settings = readSettings(await this.loadData());
         this.background = new Background(this);
         this.addSettingTab(new VaultscapeSettingTab(this.app, this));
+        this.register(() => { this.unloaded = true; this.background.stop(); this.background.dropMedia(); });
+        // When Obsidian starts, it loads the plugins before the layout. Until
+        // the layout is ready, workspace.rootSplit is null.
+        this.app.workspace.onLayoutReady(() => { if (!this.unloaded) this.begin(); });
+    }
+
+    private begin(): void {
         const { workspace } = this.app;
-        workspace.onLayoutReady(() => {
-            this.background.start();
-            this.watchDocument(workspace.rootSplit.doc);
-        });
-        this.register(() => { this.background.stop(); this.background.dropMedia(); });
+        this.background.start();
+        this.watchDocument(workspace.rootSplit.doc);
         // A film in a hidden window costs power and nobody sees it.
         this.registerDomEvent(workspace.rootSplit.doc, "visibilitychange", () => { if (workspace.rootSplit.doc.hidden) this.background.pauseMedia(); });
         this.registerEvent(this.app.vault.on("rename", (file, old) => {
