@@ -817,3 +817,28 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     ink = 0.40 * (1.0 - smoothstep(0.0, 0.25, g));
 }
 `;
+
+/* Meteor shower: stars, a faint band of light, and meteors from one point. */
+export const METEORS_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y;
+    vec2 q = rp / ref.y, m = rot(0.6) * (q - vec2(0.5 * wd, 0.5));
+    float band = exp(-pow(m.y * 3.2, 2.0)) * kp[5], dust = fbm(m * 5.0 + 3.0);
+    g = 0.03 + 0.42 * band * smoothstep(0.25, 0.8, dust) + sky(q, u, kp[4]) + 0.7 * sky(q * 1.7 + 4.0, 1.7 * u, kp[4] * band);
+    a = 0.80 * band * dust; ink = 0.35 * (1.0 - band);
+    vec2 from = vec2(kp[0] * wd, -0.25);
+    for (int i = 0; i < 12; i++) {
+        float f = float(i); if (f >= kp[1]) break;
+        float T = 5.0 + 6.0 * hash(vec2(f, 1.5)), ph = t * 0.45 * kp[3] / T + hash(vec2(f, 7.5)), n = floor(ph), s = fract(ph);
+        // Each meteor crosses in the first part of its turn. Then the sky is empty.
+        float go = s / 0.35; if (go > 1.0) continue;
+        vec2 at = vec2(wd * hash(vec2(n, f + 0.3)), 0.05 + 0.75 * hash(vec2(n, f + 5.3))), dir = normalize(at - from);
+        float L = kp[2] * (0.16 + 0.22 * hash(vec2(n, f + 9.1))), life = smoothstep(0.0, 0.15, go) * smoothstep(1.0, 0.65, go);
+        vec2 d = q - (at + dir * (go - 0.3) * 0.55);
+        float al = -dot(d, dir), ac = abs(dot(d, vec2(-dir.y, dir.x))), tail = al > 0.0 ? max(1.0 - al / L, 0.0) : 0.0, w = lw() * u * (0.6 + 1.3 * tail);
+        float core = (1.0 - smoothstep(w * 0.5, w * 0.5 + u, ac)) * tail * tail + 0.22 * exp(-ac / (0.006 * tail + 0.0005)) * tail * tail, head = exp(-dot(d, d) / 0.000020) + 0.25 * exp(-length(d) / 0.010);
+        g += life * (0.95 * core + head); a = max(a, life * clamp(core * 1.4 + head, 0.0, 1.0)); hot = max(hot, life * clamp(head + core * tail * 0.6, 0.0, 1.0));
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

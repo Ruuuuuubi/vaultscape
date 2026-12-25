@@ -262,3 +262,70 @@ void field(vec2 rp, vec2 p, float px, out float g, out float a) {
     c2 = a * half_; a *= 1.0 - half_; ownC = 1.0;
 }
 `;
+
+/* Folded silk: cloth in slow waves, lit from the side. */
+export const SILK_FIELD = `
+float cloth(vec2 q) {
+    float T = 0.05 * t * kp[4]; q += kp[2] * 0.55 * vec2(noise(q * 0.9 + T) - 0.5, noise(q * 0.8 + 7.0 - T) - 0.5) * 2.0;
+    float v = q.x * 0.55 + q.y + 0.35 * sin(q.x * 0.9 + 2.0 * T);
+    return 0.62 * sin(v * 2.1 + 1.3 * sin(q.x * 0.7 + T)) + 0.26 * sin(v * 5.3 + 2.0 * noise(q * 0.7) * 3.0 + T) + 0.10 * kp[3] * sin(v * 12.0 + 7.0 * noise(q * 0.9 + 3.0));
+}
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float sc = 1.6 * kp[0] / ref.y, e = 2.0 * sc; vec2 q = rot(radians(kp[1])) * (rp - 0.5 * ref) * sc + 20.0;
+    float h = cloth(q), hx = (cloth(q + vec2(e, 0.0)) - h) / e, hy = (cloth(q + vec2(0.0, e)) - h) / e;
+    vec3 nn = normalize(vec3(-hx, -hy, 2.0)), li = normalize(vec3(-0.45, -0.65, 0.62)); float df = clamp(dot(nn, li), 0.0, 1.0), sp = pow(clamp(dot(nn, normalize(li + vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 26.0);
+    float big = 0.55 + 0.75 * fbm(rp / ref.y * 1.1 + 0.01 * t);
+    g = (0.02 + 0.62 * df * df + 0.42 * kp[5] * sp) * big; a = clamp(smoothstep(peak - 0.45, peak + 0.35, df) * big + 0.4 * sp, 0.0, 1.0); hot = 0.40 * kp[5] * sp * sp * big; ink = 0.75 * smoothstep(0.45, 0.05, df);
+}
+`;
+
+/* Stained glass: pieces of glass between dark lead, with light behind. */
+export const MOSAIC_FIELD = `
+vec2 seed(vec2 id) { return 0.5 + 0.36 * kp[1] * sin(0.15 * t * kp[5] + 6.28318 * vec2(h3(id + 0.2), h3(id + 5.2))); }
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float n = kp[0], u = n / ref.y; vec2 q = rp / ref.y * n, c = floor(q), f = fract(q), mr = vec2(0.0), mg = vec2(0.0); float md = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 k = vec2(float(i), float(j)), r = k + seed(c + k) - f; float d = dot(r, r); if (d < md) { md = d; mr = r; mg = k; } }
+    float ed = 9.0; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { vec2 k = mg + vec2(float(i), float(j)), r = k + seed(c + k) - f; if (dot(mr - r, mr - r) > 0.00001) ed = min(ed, dot(0.5 * (mr + r), normalize(r - mr))); }
+    vec2 id = c + mg; float h = h3(id + 1.7), h2 = h3(id + 9.1), wd = ref.x / ref.y; vec2 lp = vec2(wd * (0.5 + 0.38 * sin(0.05 * t * kp[5] + 0.8)), 0.42 + 0.22 * cos(0.04 * t * kp[5]));
+    float li = exp(-length(rp / ref.y - lp) * 1.5) * kp[3] + 0.16, lead = 1.0 - smoothstep(kp[2] - 0.7 * u, kp[2] + 0.7 * u, ed), gl = 0.75 + 0.35 * fbm(q * vec2(1.5, 5.0) + 9.0 * h) - 0.15 * exp(-(ed - kp[2]) / 0.05);
+    g = (0.08 + 0.90 * li * (0.25 + 0.75 * h) * gl); a = clamp(smoothstep(peak - 0.55, peak + 0.35, h2 * 0.7 + 0.35 * li) * (0.45 + 0.8 * li), 0.0, 1.0); hot = 0.45 * smoothstep(0.55, 1.1, li * gl) * step(0.55, h);
+    float rim = exp(-pow((ed - kp[2] - 0.012) / 0.012, 2.0)) * li * kp[4]; g += 0.35 * rim; hot = max(hot, 0.3 * rim);
+    g = mix(g, 0.03, lead); a *= 1.0 - lead; hot *= 1.0 - lead; ink = 0.90 * lead;
+}
+`;
+
+/* Soft lights: round lights out of focus. */
+export const BOKEH_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = rp / ref.y; float u = 1.0 / ref.y, hz = fbm(q * 1.3 + 0.01 * t); g = 0.03 + 0.12 * hz * hz; a = 0.35 * hz; ink = 0.30 * (1.0 - hz);
+    for (int L = 0; L < 3; L++) {
+        float f = float(L), n = 2.2 + 1.7 * f; vec2 s = q * n + vec2(0.03 * t * kp[3] * (1.0 - 0.3 * f) + 5.1 * f, 3.3 * f - 0.012 * t * kp[3]), c = floor(s), r = fract(s);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0); float h = h3(id + 21.0 * f + 0.9), h2 = h3(id + 4.4); if (h > kp[0] * 0.62) continue;
+            float R = 0.42 * kp[1] * (0.45 + 0.55 * h2), d = length(r - k - 0.2 - 0.6 * vec2(hash(id + 2.2), hash(id + 6.6))), sf = mix(1.5 * n * u, 0.7 * R, kp[2]), in_ = 1.0 - smoothstep(R - sf, R + 0.3 * sf, d);
+            float br = (0.25 + 0.75 * hash(id + 12.2)) * (0.75 + 0.25 * sin(t * 0.4 * kp[3] + 50.0 * h)), rim = smoothstep(0.70 * R, R, d) * in_ * (1.0 - kp[2]);
+            g += in_ * br * (0.50 + 0.45 * rim) * kp[4]; a = max(a, in_ * (0.45 + 0.55 * h2)); hot += 0.20 * in_ * br * br * kp[4];
+        }
+    }
+    hot = min(hot, 0.6); a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Dot wave: a floor of points that rises and sinks. */
+export const DOTWAVE_FIELD = `
+float swell(vec2 p) { float T = 0.55 * t * kp[4]; return 0.5 * sin(p.x * 0.75 * kp[3] + T) + 0.36 * sin(p.y * 0.95 * kp[3] - 0.8 * T + 0.5 * p.x * kp[3]) + 0.20 * sin((p.x - p.y) * 1.6 * kp[3] + 1.3 * T); }
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y, x = rp.x / ref.y - 0.5 * wd, y = rp.y / ref.y - kp[0]; g = 0.03; a = 0.0; float far_ = exp(-abs(y) * 9.0); g += 0.10 * far_; a += 0.25 * far_;
+    float st = 0.24 / kp[1];
+    for (int i = 0; i < 46; i++) {
+        float z = 0.80 + st * 1.0 * float(i) * (1.0 + 0.020 * float(i)), s = 0.62 / z, X = x / s, cx = (floor(X / st) + 0.5) * st; if (s < 0.03) break;
+        float flat_ = s * 0.95; if (abs(y - flat_ ) > s * 0.62 * kp[2] + 0.02) continue;
+        for (int k = 0; k < 2; k++) {
+            float xx = cx + (k == 0 ? 0.0 : (X > cx ? st : -st)), h = swell(vec2(xx, z * 1.6)); vec2 d = vec2(x - xx * s, y - flat_ + 0.55 * kp[2] * h * s);
+            float R = max(0.017 * kp[5] * s, 0.55 * u), c = 1.0 - smoothstep(R - 0.7 * u, R + 0.7 * u, length(d)), li = smoothstep(-0.7, 0.9, h), fade_ = smoothstep(0.04, 0.20, s);
+            g += c * fade_ * (0.25 + 0.80 * li); a = max(a, c * smoothstep(peak - 0.5, peak + 0.3, li)); hot = max(hot, 0.55 * c * smoothstep(0.75, 1.0, li));
+        }
+    }
+    ink = 0.30 * (1.0 - clamp(g, 0.0, 1.0));
+}
+`;

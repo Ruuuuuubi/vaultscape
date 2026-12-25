@@ -952,3 +952,133 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     ink = 0.30 * (1.0 - smoothstep(0.0, 0.4, g)) * smoothstep(0.0, 1.0, up);
 }
 `;
+
+/* Above the clouds: rows of round cloud tops, lit from behind. */
+export const CLOUDS_FIELD = `
+// The height of a row of round tops, 0..1.
+float puffs(float x, float sd) {
+    float h = 0.0, am = 0.62;
+    for (int o = 0; o < 3; o++) {
+        float c = floor(x), f = fract(x), m = 0.0;
+        for (int k = -1; k <= 1; k++) {
+            float id = mod(c + float(k), 251.0), r = 0.55 + 0.45 * hash(vec2(id, sd + float(o))), e = (f - float(k) - 0.25 - 0.5 * hash(vec2(id, sd + 4.7))) / (0.95 * r);
+            m = max(m, r * sqrt(max(1.0 - e * e, 0.0)));
+        }
+        h += am * m; am *= 0.36; x = x * 2.7 + 3.7;
+    }
+    return h;
+}
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float y = rp.y / ref.y, wd = ref.x / ref.y, x = rp.x / ref.y, u = 1.0 / ref.y, H = kp[0], R = 0.055 * kp[2];
+    float sd = length(vec2(x - kp[1] * wd, y - (H - 0.16))), halo = exp(-max(sd - R, 0.0) * 3.4), disc = smoothstep(R + u, R - u, sd), low = exp(-abs(y - H) * 7.0);
+    g = 0.03 + 0.30 * halo * halo + 0.18 * low * (0.35 + 0.65 * halo) + sky(vec2(x, y), u, kp[5]) * (1.0 - halo) * smoothstep(H, H - 0.3, y);
+    a = 0.8 * halo + 0.4 * low; ink = 0.30 * (1.0 - halo) * smoothstep(H, 0.0, y);
+    g = mix(g, 0.92, disc); a = max(a, disc); hot = 0.55 * disc;
+    float near_ = exp(-abs(x - kp[1] * wd) * 1.5);
+    for (int i = 0; i < 6; i++) {
+        float f = float(i) / 5.0, n = mix(6.5, 1.15, f), amp = mix(0.060, 0.34, f) * kp[3], mv = 0.012 * t * kp[4] * mix(0.25, 1.0, f), fi = float(i);
+        float base_ = H + 0.045 + (1.18 - H) * pow(f, 1.25), top = base_ - amp * puffs((x + mv) * n + 7.3 * fi, fi), s = y - top;
+        if (s < -0.02) continue;
+        // Smaller round tops inside the cloud give it volume.
+        float in_ = smoothstep(-0.001 - 0.010 * f, 0.002 + 0.008 * f, s), vol = 0.0, w = 0.0;
+        for (int k = 1; k <= 3; k++) {
+            float fk = float(k), s2 = y - (top + amp * (0.24 * fk + 0.30) - amp * 0.62 * puffs((x + mv) * n * 1.25 + 7.3 * fi + 11.7 * fk, fi + 20.0 * fk)), on = smoothstep(-0.012 - 0.02 * f, 0.012 + 0.02 * f, s2);
+            vol = mix(vol, exp(-max(s2, 0.0) / (0.42 * amp + 0.001)) * (1.0 - 0.22 * fk), on); w = max(w, on);
+        }
+        float rim = exp(-max(s, 0.0) / (0.40 * amp + 0.001)), body = mix(rim, max(vol, 0.55 * rim), w), lit = mix(1.0, 0.42, f) * (0.30 + 0.80 * near_), tex = 0.72 + 0.56 * fbm(vec2(x + mv, y * 1.3) * n * 2.2 + 3.1 * fi);
+        g = mix(g, 0.05 + 0.62 * body * lit * tex, in_); a = mix(a, clamp(body * lit * 1.15, 0.0, 1.0), in_);
+        hot = mix(hot, 0.35 * rim * rim * near_ * near_ * (1.0 - f), in_); ink = mix(ink, 0.55 * (1.0 - body) * (0.35 + 0.65 * f), in_);
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Fireflies over a dark meadow. */
+export const FIREFLIES_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y;
+    vec2 q = rp / ref.y;
+    float y = q.y, mist = kp[4] * exp(-abs(y - 0.70) * 5.0) * (0.35 + 0.9 * fbm(vec2(q.x * 1.6 - 0.02 * t, y * 5.0)));
+    g = 0.03 + 0.34 * mist + 0.7 * sky(q, u, kp[5]) * smoothstep(0.6, 0.1, y); a = 0.60 * mist; ink = 0.35 * (1.0 - mist);
+    // The trees far away.
+    float tr = 0.60 - 0.10 * fbm(vec2(q.x * 3.0, 2.0)) - 0.035 * noise(vec2(q.x * 26.0, 5.0)), it = smoothstep(-0.004, 0.004, y - tr) * smoothstep(0.80, 0.62, y);
+    g = mix(g, 0.045 + 0.08 * mist, 0.8 * it); ink = max(ink, 0.55 * it * (1.0 - mist));
+    for (int L = 0; L < 3; L++) {
+        float f = float(L), n = 4.0 + 3.0 * (2.0 - f), size = kp[1] * mix(0.55, 1.35, f * 0.5);
+        vec2 s = q * n + vec2(f * 5.3, f * 2.1), c = floor(s), r = fract(s);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 k = vec2(float(i), float(j)), id = c + k; float h = hash(id + 11.0 * f + 0.7);
+            if (h > kp[0] * 0.55) continue;
+            float w = 0.35 * kp[2] * t, h2 = hash(id + 3.3);
+            vec2 o = 0.5 + 0.34 * vec2(sin(w * (0.6 + h2) + 40.0 * h), cos(w * (0.5 + 0.7 * h2) + 23.0 * h2) + 0.35 * sin(w * 1.7 + 9.0 * h)), d = (r - k - o) / n;
+            float py = (id.y + o.y - f * 2.1) / n, on = smoothstep(-0.25, 0.75, sin(t * kp[2] * (0.7 + 0.8 * h2) + 60.0 * h)) * smoothstep(0.28, 0.52, py) * smoothstep(1.02, 0.90, py), l = length(d);
+            float core = exp(-l * l / (0.0000200 * size * size)), glow = exp(-l / (0.016 * size)) + 0.30 * exp(-l / (0.050 * size));
+            g += on * (0.95 * core + 0.62 * glow); a = max(a, on * clamp(core + 1.5 * glow, 0.0, 1.0)); hot = max(hot, on * core * 0.85);
+        }
+    }
+    // Three rows of grass, the nearest row last.
+    for (int L = 0; L < 3; L++) {
+        float f = float(L), n = mix(75.0, 26.0, f * 0.5), hh = kp[3] * mix(0.13, 0.30, f * 0.5), xx = q.x * n + 3.7 * f, c = floor(xx), cov = 0.0;
+        for (int i = -2; i <= 2; i++) {
+            float id = c + float(i), h = hh * (0.45 + 0.55 * hash(vec2(id, f + 0.4))), up = (1.0 - y) / max(h, 0.001); if (up > 1.0) continue;
+            float lean = (hash(vec2(id, f + 8.4)) - 0.5) * 2.2 + 0.35 * sin(t * 0.7 * kp[2] + id * 0.35 + f), cx = id + 0.5 + lean * up * up, wdt = 0.42 * (1.0 - up);
+            cov = max(cov, 1.0 - smoothstep(wdt - n * u, wdt + n * u, abs(xx - cx)));
+        }
+        g = mix(g, 0.10 - 0.045 * f + 0.05 * mist, cov); a *= 1.0 - cov; hot *= 1.0 - cov; ink = mix(ink, 0.45 + 0.2 * f, cov);
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Falling petals, in three distances. */
+export const PETALS_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y; vec2 q = rp / ref.y;
+    float haze = fbm(q * 1.4 + vec2(0.01 * t, 0.0)); g = 0.04 + 0.07 * haze; a = 0.15 * haze; ink = 0.25 * (1.0 - haze);
+    for (int L = 0; L < 4; L++) {
+        float f = float(L) / 3.0, n = mix(9.0, 2.6, f), v = 0.05 * kp[2] * mix(0.5, 1.5, f), blur = kp[4] * 0.10 * f * f + 1.2 * n * u;
+        vec2 s = vec2(q.x - t * v * kp[3], q.y - t * v) * n + 13.7 * float(L), c = floor(s), r = fract(s);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            // The numbers start again after 251 cells: a large number has no random part left.
+            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0); float h = h3(id + 0.31), h2 = h3(id + 7.9), h3_ = h3(id + 19.3);
+            if (h > kp[0] * 0.6) continue;
+            float w = t * (0.5 + 0.8 * h2) * sqrt(kp[2]) + 30.0 * h;
+            vec2 d = r - k - vec2(0.5 + 0.24 * sin(w * 0.8), 0.25 + 0.5 * h2); d = rot(w * 0.45 + 6.28 * h3_) * d / (0.30 * kp[1] * (0.7 + 0.6 * h3_));
+            // The petal turns, so it looks narrow and then wide.
+            float tilt = cos(w * 1.1); d.y /= 0.45 + 0.55 * abs(tilt);
+            float wide = 0.66 * sqrt(max(1.0 - d.x * d.x, 0.0)) * (0.78 + 0.22 * d.x), notch = 0.20 * smoothstep(0.62, 1.0, d.x) * smoothstep(0.24, 0.0, abs(d.y));
+            float e = abs(d.y) - wide + notch, b = blur / (0.30 * kp[1]), in_ = (1.0 - smoothstep(-b, b, e)) * step(abs(d.x), 1.0);
+            if (in_ <= 0.0) continue;
+            float vein = 0.10 * smoothstep(0.05, 0.0, abs(d.y)) * (1.0 - f), sh = 0.50 + 0.25 * d.x + 0.22 * tilt + vein, al = in_ * mix(0.62, 0.95, f) * (1.0 - 0.35 * kp[4] * f);
+            g = mix(g, sh * mix(0.75, 1.15, f), al); a = mix(a, 0.62 + 0.38 * h2, al); hot = mix(hot, 0.30 * smoothstep(0.65, 0.95, sh), al); ink *= 1.0 - al;
+        }
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* A town at night: three rows of buildings with windows. */
+export const CITY_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, y = rp.y / ref.y, x = rp.x / ref.y;
+    float glow = exp(-max(0.92 - y, 0.0) * 2.6) * kp[3];
+    g = 0.03 + 0.42 * glow + sky(vec2(x, y), u, kp[4]) * (1.0 - 0.8 * glow) * smoothstep(0.8, 0.3, y); a = 0.75 * glow; ink = 0.35 * (1.0 - glow);
+    for (int L = 0; L < 3; L++) {
+        float f = float(L), n = mix(15.0, 6.0, f * 0.5), xx = (x + 0.006 * t * kp[5] * (0.3 + 0.7 * f)) * n + 17.0 * f, c = mod(floor(xx), 251.0), r = fract(xx), h1 = hash(vec2(c, 2.0 + f)), h2 = hash(vec2(c, 9.0 + f));
+        float gapw = 0.05 * h2, tall = kp[0] * mix(0.52, 0.34, f * 0.5) * (0.35 + 0.65 * h1 * h1 + 0.25 * h2), top = 1.0 - tall;
+        // Some buildings have a smaller top floor or a mast.
+        if (h2 > 0.55) top -= 0.025 * step(abs(r - 0.5), 0.28) * kp[0];
+        float mast = h2 > 0.80 ? (1.0 - smoothstep(0.6 * lw(), 0.6 * lw() + 1.0, abs(r - 0.5) / n / u)) * step(top - 0.05 * kp[0], y) : 0.0;
+        float in_ = max(smoothstep(-u, u, y - top) * step(gapw, r) * step(r, 1.0 - gapw), mast);
+        if (in_ <= 0.0) continue;
+        float shade = mix(0.13, 0.035, f * 0.5) + 0.10 * glow * (1.0 - f * 0.4) * smoothstep(top + 0.25, 1.0, y);
+        vec2 wn = vec2(floor(5.0 + 5.0 * h1), 0.0), cell = vec2((r - gapw) / (1.0 - 2.0 * gapw) * wn.x, (y - top - 0.012) * mix(95.0, 46.0, f * 0.5)), wi = floor(cell), wf = fract(cell);
+        float hw = hash(wi + vec2(c * 3.7, 31.0 * f)), change = step(0.5, fract(hw * 7.0 + 0.012 * t * kp[5])), on = step(1.0 - 0.62 * kp[1], hw) * mix(1.0, change, 0.35) * step(0.0, cell.y) * (1.0 - mast);
+        vec2 ew = vec2(wn.x * n * u, mix(95.0, 46.0, f * 0.5) * u) * 0.7;
+        float win = smoothstep(0.20 - ew.x, 0.20 + ew.x, wf.x) * smoothstep(0.80 + ew.x, 0.80 - ew.x, wf.x) * smoothstep(0.25 - ew.y, 0.25 + ew.y, wf.y) * smoothstep(0.78 + ew.y, 0.78 - ew.y, wf.y) * on, br = 0.45 + 0.55 * fract(hw * 13.0);
+        g = mix(g, shade + win * br * mix(0.55, 0.85, f * 0.5) * kp[2], in_); a = mix(a, win * mix(0.5, 1.0, fract(hw * 29.0)) + 0.35 * glow * (1.0 - 0.4 * f), in_); hot = mix(hot, 0.45 * win * step(0.7, br), in_); ink = mix(ink, (0.25 + 0.30 * f) * (1.0 - win), in_);
+        float lamp = mast * exp(-pow((y - top + 0.05 * kp[0]) / 0.004, 2.0)) * (0.5 + 0.5 * sin(1.6 * t + 20.0 * h1)); g += lamp; a = max(a, lamp); hot = max(hot, 0.4 * lamp);
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

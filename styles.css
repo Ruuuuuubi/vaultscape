@@ -116,7 +116,11 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 
 .vaultscape-tab .vaultscape-top { margin: 6px 0 2px; align-items: center; }
 
-/* The options for every style, in two parts that fold. */
+/* The options for every style, in parts that fold. */
+.vaultscape-stack { display: grid; align-content: start; gap: 8px; }
+.vaultscape-tab .vaultscape-steps { align-items: center; margin: 2px 0 6px; }
+.vaultscape-steps-name { margin-right: 4px; font-size: var(--font-ui-small); }
+.vaultscape-tab .vaultscape-note.vaultscape-about { margin: -2px 0 6px; }
 .vaultscape-cols.vaultscape-boxes { gap: 8px 16px; margin: 4px 0 12px; }
 .vaultscape-box { align-self: start; padding: 4px 12px 6px; border: var(--vaultscape-edge); border-radius: var(--radius-m); }
 .vaultscape-box > summary { padding: 3px 0; font-size: var(--font-ui-small); font-weight: 600; cursor: pointer; }
@@ -175,16 +179,16 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 
 .vaultscape-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(80px, 42%) 40px 20px;
+  grid-template-columns: minmax(118px, 1fr) minmax(64px, 42%) 36px 18px;
   align-items: center;
-  gap: 8px;
+  gap: 0 6px;
   min-height: 28px;
+  padding: 1px 0 3px;
 }
+.vaultscape-row-desc { grid-column: 1 / -1; margin-top: -1px; }
 .vaultscape-row-name { font-size: var(--font-ui-small); line-height: 1.25; }
-/* On the computer the explanation shows when you point at the row. */
-body:not(.is-phone) .vaultscape-row-desc,
-body:not(.is-phone) .vaultscape-tab .vaultscape-cols .setting-item-description { display: none; }
-.vaultscape-row-desc { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.vaultscape-row-desc,
+.vaultscape-tab .vaultscape-cols .setting-item-description { padding: 0; font-size: 11.5px; line-height: 1.25; color: var(--text-faint); }
 .vaultscape-tab .vaultscape-row input.slider { width: 100%; margin: 0; }
 .vaultscape-tab input.vaultscape-num {
   width: 100%;
@@ -222,6 +226,7 @@ body:not(.is-phone) .vaultscape-tab .vaultscape-cols .setting-item-description {
 .vaultscape-own-colour.is-active input.vaultscape-swatch-free { border: 2px solid var(--text-normal); }
 
 .vaultscape-tab .vaultscape-cols .setting-item { min-height: 28px; padding: 2px 0; border: 0; }
+.vaultscape-tab .setting-item { background: transparent; }
 .vaultscape-tab .vaultscape-cols .setting-item-name { font-size: var(--font-ui-small); }
 .vaultscape-tab .vaultscape-cols select.dropdown { height: 24px; font-size: var(--font-ui-smaller); }
 

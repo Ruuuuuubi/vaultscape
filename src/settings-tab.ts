@@ -3,9 +3,9 @@ import type VaultscapePlugin from "./main";
 import { ACCEPT, addMedia, isVideo, listMedia, mediaThumb } from "./media";
 import { Preview } from "./preview";
 import type { Job } from "./renderer";
-import { DEFAULTS, type VaultscapeSettings, type NumberKey, type OwnLook, paramOf, setParam, STYLE_KEYS, styleDefaults, switchStyle, type ToggleKey, TOPO_KEYS, valuesOf } from "./settings";
+import { DEFAULTS, MAX_IDLE, type VaultscapeSettings, type NumberKey, type OwnLook, paramOf, setParam, STYLE_KEYS, styleDefaults, switchStyle, type ToggleKey, TOPO_KEYS, valuesOf } from "./settings";
 import { hasZoom } from "./shaders/index";
-import { DITHER_MODES, POS_STYLES, STYLE_GROUPS, STYLE_TEXT, STYLES, TINTS } from "./styles/catalogue";
+import { DITHER_MODES, POS_STYLES, STYLE_ABOUT, STYLE_GROUPS, STYLE_TEXT, STYLES, TINTS } from "./styles/catalogue";
 import { LOOKS } from "./styles/looks";
 import { FITS, isOwn, kindOf, OWN, ownStyle, pathOf } from "./styles/own";
 import { rowsOf } from "./styles/params";
@@ -66,7 +66,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     private filter: () => void = () => {};
     private files: Record<string, TFile> = {};
     private thumbRun = 0;
-    private readonly closedBoxes = new Set<string>(Platform.isMobile ? ["power", "dark"] : []);
+    private readonly closedBoxes = new Set<string>(Platform.isMobile ? ["power", "dark"] : ["panels"]);
     private onMedia: () => void = () => {};
     private hint!: HTMLElement;
     private ctl!: HTMLElement;
@@ -118,7 +118,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         box.setCssStyles({ aspectRatio: String(Math.min(2.4, Math.max(1.5, r.width / Math.max(r.height, 1)))) });
         const text = box.createDiv({ cls: "vaultscape-preview-text" });
         text.createDiv({ text: "Text on this background" });
-        text.createDiv({ text: "This is how a note looks. Dark or Calm behind text makes it easier to read." });
+        text.createDiv({ text: "This is how a note looks. Fade behind text makes it easier to read." });
         this.hint = box.createDiv({ cls: "vaultscape-preview-hint" });
         this.preview = new Preview(this.plugin, canvas);
         this.dragOn(canvas);
@@ -142,7 +142,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         for (const g of [ALL, ...Object.keys(STYLE_GROUPS), MINE]) {
             buttons[g] = this.chip(chips, g, () => { this.group = g; this.filter(); this.drawThumbs(this.shown()); });
         }
-        for (const st of Object.values(STYLE_GROUPS).flat()) this.card(st, STYLES[st]);
+        for (const st of Object.values(STYLE_GROUPS).flat()) this.card(st, STYLES[st]).title = STYLE_ABOUT[st];
         this.mine();
         this.filter();
         this.ctl = el.createDiv({ cls: "vaultscape-controls" });
@@ -346,9 +346,8 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     /* A slider row: name, slider, a number that you can type, and a reset
      * button that shows only when the value is not the default. */
     private row(parent: HTMLElement, o: Row): HTMLElement {
-        const row = parent.createDiv({ cls: "vaultscape-row", attr: o.desc ? { title: o.desc } : {} }), id = `vaultscape-${++this.rowId}`;
-        const name = row.createEl("label", { cls: "vaultscape-row-name", text: o.name, attr: { for: id } });
-        if (o.desc) name.createDiv({ cls: "vaultscape-row-desc", text: o.desc });
+        const row = parent.createDiv({ cls: "vaultscape-row" }), id = `vaultscape-${++this.rowId}`;
+        row.createEl("label", { cls: "vaultscape-row-name", text: o.name, attr: { for: id } });
         const range = { min: o.min, max: o.max, step: o.step };
         const slider = row.createEl("input", { cls: "slider", type: "range", attr: { id, ...range } });
         const num = row.createEl("input", { cls: "vaultscape-num", type: "number", attr: { ...range, "aria-label": `${o.name}, number` } });
@@ -359,10 +358,13 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const sync = () => {
             const v = o.get();
             slider.value = num.value = String(v);
+            // Obsidian colours its own sliders up to the thumb with this number.
+            slider.setCssProps({ "--slider-fill-ratio": String((v - o.min) / (o.max - o.min)) });
             back.toggleClass("is-off", v === o.def);
         };
         slider.addEventListener("input", () => set(Number(slider.value)));
         num.addEventListener("change", () => set(num.value === "" ? NaN : Number(num.value)));
+        if (o.desc) row.createDiv({ cls: "vaultscape-row-desc", text: o.desc });
         this.sync.push(sync);
         return row;
     }
@@ -376,8 +378,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     }
     private toggleRow(parent: HTMLElement, name: string, desc: string, key: ToggleKey, after?: () => void): void {
         new Setting(parent).setName(name).setDesc(desc)
-            .addToggle((t) => t.setValue(this.s[key]).onChange((v) => { this.s[key] = v; this.changed(); after?.(); }))
-            .settingEl.title = desc;   // the computer shows the explanation when you point at the row
+            .addToggle((t) => t.setValue(this.s[key]).onChange((v) => { this.s[key] = v; this.changed(); after?.(); }));
     }
 
     /* Your own looks: everything that belongs to the style, so its sliders,
@@ -455,6 +456,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
             this.refresh();
         });
 
+        if (!own) this.ctl.createDiv({ cls: "vaultscape-note vaultscape-about", text: STYLE_ABOUT[st] });
         const line = this.ctl.createDiv({ cls: "vaultscape-chips" });
         for (const [name, look] of Object.entries(LOOKS[kindOf(st)] ?? {})) {
             const p = look.p ?? [], flat = Object.entries(look.flat ?? {});
@@ -483,13 +485,13 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         }
         if (st === "fluted") this.valueRow(shape, "Rib width", "Screen pixels per rib.", "bgRibW", 8, 120, 2);
         // Only the older styles follow Zoom. A new style has its own Size.
-        if (hasZoom(st)) this.valueRow(shape, "Zoom", "Shared by the older styles.", "bgZoom", 40, 250, 5);
+        if (hasZoom(st)) this.valueRow(shape, "Zoom", "The same for all styles that have this slider.", "bgZoom", 40, 250, 5);
 
         this.colours(light);
-        this.valueRow(light, own ? "Strength" : "Brightness", own ? "0 is the plain page, 100 the full picture." : "0 is a plain background.", "bgBright", 0, 100, 1);
-        this.valueRow(light, own ? "One colour" : "Colour strength", own ? "Turns the picture into the colour above. 0 keeps its own colours." : "0 is grey.", "bgGreen", 0, 100, 1);
-        if (!own) this.valueRow(light, "Coloured part", STYLE_TEXT[st] ?? "How much of the light gets the colour.", "bgPeak", 5, 95, 1);
-        return this.valueRow(light, "Dot size", "Only with dots on.", "bgDot", 1, 8, 1);
+        this.valueRow(light, own ? "Strength" : "Brightness", own ? "0 is the plain page, 100 the full picture." : "How bright the picture is. 0 is a plain page.", "bgBright", 0, 100, 1);
+        this.valueRow(light, own ? "One colour" : "Colour strength", own ? "Turns the picture into the colour above. 0 keeps its own colours." : "How strong the colour above is. 0 is grey.", "bgGreen", 0, 100, 1);
+        if (!own) this.valueRow(light, "Amount of colour", STYLE_TEXT[st] ?? "How much of the picture gets the colour. The rest is grey.", "bgPeak", 5, 95, 1);
+        return this.valueRow(light, "Dot size", "How large each dot is.", "bgDot", 1, 8, 1);
     }
 
     /* For your own picture: its size and the advice, how it fills the page, mirror. */
@@ -504,11 +506,11 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         };
         this.onMedia = show;
         show();
-        new Setting(parent).setName("On the page").addDropdown((d) => {
+        new Setting(parent).setName("On the page").setDesc("How the picture fits the page.").addDropdown((d) => {
             d.addOptions(FITS).onChange((v) => { setParam(this.s, st, OWN.fit, Number(v)); this.refresh(); });
             this.sync.push(() => d.setValue(String(paramOf(this.s, st, OWN.fit))));
         });
-        new Setting(parent).setName("Mirror").addToggle((t) => {
+        new Setting(parent).setName("Mirror").setDesc("Left becomes right.").addToggle((t) => {
             t.setValue(paramOf(this.s, st, OWN.mirror) === 1).onChange((v) => { setParam(this.s, st, OWN.mirror, v ? 1 : 0); this.changed(); });
             this.sync.push(() => { const v = paramOf(this.s, st, OWN.mirror) === 1; if (t.getValue() !== v) t.setValue(v); });
         });
@@ -548,14 +550,27 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const first = el.createDiv({ cls: "vaultscape-top vaultscape-cols" });
         new Setting(first).setName("Show the background")
             .addToggle((t) => t.setValue(s.bgEnabled).onChange((v) => { s.bgEnabled = v; this.changed(); }));
-        this.valueRow(first.createDiv(), "Visibility", "Fades the whole background. 10 is barely visible.", "bgVis", 0, 100, 1);
+        this.valueRow(first.createDiv(), "Visibility", "100 is full strength, 10 is barely visible.", "bgVis", 0, 100, 1);
+
+        // Ready steps: brightness, colour and the fade behind the text at once.
+        const line = el.createDiv({ cls: "vaultscape-chips vaultscape-steps" });
+        line.createDiv({ cls: "vaultscape-steps-name", text: "Quick choice" });
+        for (const [name, [bright, colour, calm]] of Object.entries(STEPS)) {
+            // A picture of yours keeps its own colours.
+            const own = () => isOwn(s.bgStyle);
+            const b = this.chip(line, name, () => { s.bgBright = bright; if (!own()) s.bgGreen = colour; s.bgDim = calm; this.refresh(); });
+            b.title = "Sets the brightness, the colour and the fade behind text.";
+            this.sync.push(() => b.toggleClass("is-active", s.bgBright === bright && (own() || s.bgGreen === colour) && s.bgDim === calm));
+        }
 
         const cols = el.createDiv({ cls: "vaultscape-cols vaultscape-boxes" });
-        const power = this.box(cols, "power", "Power and movement"), dark = this.box(cols, "dark", "Darkness and text");
-        const saves = "Half the pictures per second, and a softer picture.";
-        new Setting(power).setName("Power saving").setDesc(saves)
-            .addDropdown((d) => d.addOptions({ off: "Off", battery: "On battery", on: "Always" }).setValue(s.bgPower).onChange((v) => { s.bgPower = v; this.changed(); }))
-            .settingEl.title = saves;
+        const power = this.box(cols, "power", "Power and movement"), side = cols.createDiv({ cls: "vaultscape-stack" });
+        const dark = this.box(side, "dark", "Text and darkness");
+        const choice = (name: string, desc: string, options: Record<string, string>, value: string, set: (v: string) => void) => {
+            new Setting(power).setName(name).setDesc(desc)
+                .addDropdown((d) => d.addOptions(options).setValue(value).onChange((v) => { set(v); this.changed(); }));
+        };
+        choice("Power saving", "Moves less smoothly and draws a softer picture.", { off: "Off", battery: "On battery", on: "Always" }, s.bgPower, (v) => { s.bgPower = v; });
         const note = power.createDiv({ cls: "vaultscape-note" });
         const showPower = () => { const x = bg.powerText(); if (note.textContent !== x) note.setText(x); };
         showPower();
@@ -564,40 +579,38 @@ export class VaultscapeSettingTab extends PluginSettingTab {
             // The settings can open in a window of their own.
             this.plugin.watchDocument(this.containerEl.doc);
         };
-        this.valueRow(power, "Frame rate", "Pictures per second. Fewer cost less power. A video keeps its own speed.", "bgFps", 5, 60, 1);
-        this.valueRow(power, "Speed", "0 stops the movement.", "bgSpeedAll", 0, 300, 5);
-        this.valueRow(power, "Stop if idle (min)", "Minutes without use of Obsidian until the picture stands still. 0 is never.", "bgIdle", 0, 60, 1);
-        this.toggleRow(power, "Move in the background", "Also while another window is in front.", "bgAlways");
-        this.toggleRow(power, "Move on the phone", "Off saves battery.", "bgPhoneMotion");
+        const minutes: Record<string, string> = { 0: "Never", 1: "After 1 minute" };
+        for (let m = 2; m <= MAX_IDLE; m++) minutes[m] = `After ${m} minutes`;
+        choice("Pause when you are away", "Stands still until you use Obsidian again.", minutes, String(s.bgIdle), (v) => { s.bgIdle = Number(v); });
+        this.toggleRow(power, "Keep moving behind other windows", "Off: it pauses when you work in another program.", "bgAlways");
+        this.toggleRow(power, "Move on the phone", "Off: a still picture, which saves battery.", "bgPhoneMotion");
+        this.valueRow(power, "Speed", "How fast everything moves. 100 is normal, 0 stands still.", "bgSpeedAll", 0, 300, 5);
+        this.valueRow(power, "Smoothness", "Pictures per second. Lower uses less power.", "bgFps", 5, 60, 1);
 
-        this.valueRow(dark, "Darkness", "The whole picture. On a light theme it gets lighter.", "bgDark", 0, 100, 1);
-        this.valueRow(dark, "Dark behind text", "On a light theme it gets lighter.", "bgDarkText", 0, 100, 1);
-        this.valueRow(dark, "Calm behind text", "Fades the picture to the colour of the page.", "bgDim", 0, 100, 1);
-        this.valueRow(dark, "Width behind text", "Percent of the text column.", "bgTextW", 30, 250, 5);
-        this.valueRow(dark, "Dark to the edges", "The sides and corners of the page.", "bgEdge", 0, 100, 1);
+        this.valueRow(dark, "Fade behind text", "Hides the picture behind your text, so it is easy to read.", "bgDim", 0, 100, 1);
+        this.valueRow(dark, "Darken behind text", "Keeps the picture, but darker there.", "bgDarkText", 0, 100, 1);
+        this.valueRow(dark, "Text width", "For the two sliders above. 100 is as wide as your text.", "bgTextW", 30, 250, 5);
+        this.valueRow(dark, "Darken everything", "The whole picture. On a light theme it gets lighter.", "bgDark", 0, 100, 1);
+        this.valueRow(dark, "Darken the edges", "The sides and corners of the page.", "bgEdge", 0, 100, 1);
         if (Platform.isMobile) return;
-        this.valueRow(dark, "Picture on panels", "How strong it is over the side panels. 0 is off.", "bgSide", 0, 100, 1);
-        this.valueRow(dark, "Dark panels", "Darker side panels. Their text gets darker too.", "bgSideDark", 0, 100, 1);
+        const panels = this.box(side, "panels", "Side panels");
+        this.valueRow(panels, "Picture on the panels", "0 keeps the panels plain.", "bgSide", 0, 100, 1);
+        this.valueRow(panels, "Darken the panels", "The text on the panels gets darker too.", "bgSideDark", 0, 100, 1);
     }
 
-    /* Below the style: ready steps, dots and the second colour. */
+    /* Below the style: dots and the second colour. */
     private sharedControls(st: string, dotRow: HTMLElement): void {
         const s = this.s, own = isOwn(st);
-        const head = this.heading("Extra effects", "vaultscape-head-all");
-        for (const [name, [bright, colour, calm]] of Object.entries(STEPS)) {
-            // A picture of yours keeps its own colours.
-            const b = this.chip(head, name, () => { s.bgBright = bright; if (!own) s.bgGreen = colour; s.bgDim = calm; this.refresh(); });
-            this.sync.push(() => b.toggleClass("is-active", s.bgBright === bright && (own || s.bgGreen === colour) && s.bgDim === calm));
-        }
+        this.heading("Extra effects for every style", "vaultscape-head-all");
         const cols = this.ctl.createDiv({ cls: "vaultscape-cols" });
         const left = cols.createDiv(), right = cols.createDiv();
         const always = st === "dither";
-        const mode = new Setting(left).setName("Dot pattern");
+        const mode = new Setting(left).setName("Dot pattern").setDesc("How the dots are placed.");
         const showDots = () => { mode.settingEl.toggle(s.bgDither || always); dotRow.toggle(s.bgDither || always); };
-        this.toggleRow(left, "Dots", always ? "This style always uses dots." : "Draws each style in dots.", "bgDither", showDots);
+        this.toggleRow(left, "Draw with dots", always ? "This style always uses dots." : "Like an old print or an old screen.", "bgDither", showDots);
         mode.addDropdown((d) => d.addOptions(DITHER_MODES).setValue(s.bgDitherMode).onChange((v) => { s.bgDitherMode = v; this.changed(); }));
         left.append(mode.settingEl);
         showDots();
-        this.toggleRow(right, "Second colour", own ? "Works together with One colour." : "The opposite colour, in large, slow areas.", "bgContrast");
+        this.toggleRow(right, "Second colour", own ? "Works together with One colour." : "Adds the opposite colour in large, slow areas.", "bgContrast");
     }
 }

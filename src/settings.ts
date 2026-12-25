@@ -68,6 +68,9 @@ type KeysOf<T> = { [K in keyof VaultscapeSettings]: VaultscapeSettings[K] extend
 export type NumberKey = KeysOf<number>;
 export type ToggleKey = KeysOf<boolean>;
 
+/* The longest time of "Pause when you are away", in minutes. */
+export const MAX_IDLE = 5;
+
 export const DEFAULTS: VaultscapeSettings = {
     bgEnabled: true,
     bgStyle: "dither",
@@ -138,6 +141,8 @@ const STYLE_DEFAULTS: Record<string, Partial<StyleValues>> = {
     storm: { ...NEW_LOOK, bgPeak: 45 }, forest: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50 }, jelly: { ...NEW_LOOK, bgPeak: 45 }, depth: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 },
     lava: { ...NEW_LOOK, bgPeak: 40, bgTint: "#e0703c" }, dunes: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50, bgTint: "#e6b566" }, vortex: { ...NEW_LOOK, bgPeak: 45 }, buckle: { ...NEW_LOOK, bgPeak: 40 },
     quasi: { ...NEW_LOOK, bgPeak: 45 }, retro: { ...NEW_LOOK, bgPeak: 35 },
+    meteors: { ...NEW_LOOK, bgPeak: 45 }, clouds: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 }, fireflies: { ...NEW_LOOK, bgPeak: 30 }, petals: { ...NEW_LOOK, bgPeak: 40 }, city: { ...NEW_LOOK, bgPeak: 40 },
+    circuit: { ...NEW_LOOK, bgPeak: 45 }, radar: { ...NEW_LOOK, bgPeak: 40 }, sound: { ...NEW_LOOK, bgPeak: 35 }, silk: { ...NEW_LOOK, bgPeak: 50 }, mosaic: { ...NEW_LOOK, bgPeak: 45 }, bokeh: { ...NEW_LOOK, bgPeak: 40 }, dotwave: { ...NEW_LOOK, bgPeak: 45 },
 };
 
 /* All values that the style keeps, at their defaults. */
@@ -188,6 +193,8 @@ export function renameStyle(s: VaultscapeSettings, from: string, to: string): bo
 export function readSettings(data: unknown): VaultscapeSettings {
     const saved = (data ?? {}) as Partial<VaultscapeSettings>;
     const s: VaultscapeSettings = { ...DEFAULTS, ...saved, bgSaved: { ...saved.bgSaved }, bgParams: { ...saved.bgParams }, bgLooks: { ...saved.bgLooks } };
+    // Up to version 1.0.1 this went to 60 minutes.
+    s.bgIdle = Math.min(MAX_IDLE, Math.max(0, Math.round(Number(s.bgIdle) || 0)));
     // A style that this version does not have.
     if (!(kindOf(s.bgStyle) in STYLE_DEFAULTS)) Object.assign(s, styleDefaults(DEFAULTS.bgStyle), { bgStyle: DEFAULTS.bgStyle });
     return s;

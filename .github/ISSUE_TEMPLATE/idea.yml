@@ -1,0 +1,11 @@
+name: Suggest a style or an option
+description: An idea for a new picture or a setting.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: Describe the picture and how it moves, or the option and when you need it.
+    validations:
+      required: true

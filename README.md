@@ -1,22 +1,46 @@
-# Vaultscape
+<p align="center"><img src="docs/logo.svg" width="120" alt="Vaultscape logo: an arch with hills and a moon"></p>
+<h1 align="center">Vaultscape</h1>
+<p align="center">Slow, moving pictures behind your notes in Obsidian.</p>
 
-Vaultscape gives your notes a scene: a slow, moving picture behind the text in Obsidian. Choose one of 51 drawn styles and adjust it, or use your own pictures and videos. The text stays on top and stays easy to read.
+![A note in front of the Black hole style, with the side panels open](docs/black-hole.webp)
 
-![The Black hole style with the look "In a nebula"](docs/black-hole.jpg)
+Choose one of 63 drawn styles and adjust it, or use your own pictures and videos. The text stays on top and stays easy to read.
 
-There are 51 styles in four groups: Space, Nature, Technical and Pattern. The plugin draws each picture itself, on the graphics card. You do not have to find or download anything.
+The plugin draws each style itself, on the graphics card. You do not have to find or download anything.
 
-![All 51 styles](docs/styles.jpg)
+## Pictures
+
+| Jellyfish | Above the clouds, on a light theme |
+|---|---|
+| ![Jellyfish behind a note](docs/jellyfish.jpg) | ![Clouds behind a note on a light theme](docs/light-theme.jpg) |
+
+**Easy to read, also with a busy picture.** Darken only the part behind the text, and the side panels:
+
+| Off | On |
+|---|---|
+| ![Stained glass at full strength](docs/text-plain.jpg) | ![The same picture, darker behind the text and on the panels](docs/text-dark.jpg) |
+
+| Your own picture | Settings with a live picture |
+|---|---|
+| ![A drawn landscape as an own picture](docs/own-picture.jpg) | ![The settings page](docs/settings.jpg) |
+
+<details>
+<summary><b>See all 63 styles</b></summary>
+
+![All 63 styles in four groups: Space, Nature and places, Technical and Pattern](docs/styles.jpg)
+
+</details>
 
 ## What you can set
 
 - **Each style** has its own sliders, for example the size, the angle or the number of stars. Most styles also have ready-made looks.
 - **Colour:** the accent colour of Obsidian, one of seven others, or your own.
 - **Visibility:** from full strength to barely visible.
-- **Darkness:** the whole picture, behind the text, to the edges of the page, or on the side panels. On a light theme these options make the picture lighter.
-- **Calm behind text:** fades the picture to the colour of the page. You also set how wide that part is.
-- **Picture on panels:** how strong the picture is over the side panels.
-- **Dots:** draws each style in dots, with six patterns.
+- **Quick choice:** Calm, Normal or Bold, in one click.
+- **Fade behind text:** hides the picture behind your text. You also set how wide that part is.
+- **Darken:** everything, behind the text, the edges of the page, or the side panels. On a light theme these options make the picture lighter.
+- **Picture on the panels:** how strong the picture is over the side panels.
+- **Draw with dots:** each style in dots, with six patterns.
 - **Your own looks:** save the sliders of a style under a name.
 
 Open **Settings > Vaultscape**. A live picture at the top shows each change. In many styles you can drag the object in that picture to move it.
@@ -34,13 +58,13 @@ Choose **My pictures** in the settings. Then choose a folder in your vault, or s
 
 A moving picture uses the graphics card. These settings lower the load:
 
-- **Frame rate** sets the pictures per second, from 5 to 60. The default is 30.
+- **Smoothness** sets the pictures per second, from 5 to 60. The default is 30.
 - **Power saving** draws half the pictures per second, and a softer picture. The default is **On battery**.
-- **Stop if idle (min)** stops the movement after some minutes without use of Obsidian. The default is 0, which is never.
-- **Move in the background** can be off. The picture then stops while another window is in front.
+- **Pause when you are away** stops the movement after 1 to 5 minutes without use of Obsidian. The default is never.
+- **Keep moving behind other windows** can be off. The picture then stops while another window is in front.
 - **Speed** at 0 gives a still picture. A photo without **Slow drift** is also still, and then needs almost no power.
 
-Measured on one desktop computer (Radeon RX 9070 XT, 2880 x 1800 pixels), the styles used 3% of the time of the graphics card on average, and 1% with power saving. A laptop with built-in graphics uses a larger share.
+Measured on one desktop computer (Radeon RX 9070 XT, 2880 x 1800 pixels), the 51 styles of version 1.0.0 used 3% of the time of the graphics card on average, and 1% with power saving. A laptop with built-in graphics uses a larger share.
 
 ## Privacy
 
@@ -72,10 +96,14 @@ npm run build
 
 `src/shaders` holds the pictures, `src/styles` the sliders and the looks, and `src/renderer.ts` the drawing.
 
-## Credits
+## Help
 
-- The hash function in the shaders is "Hash without Sine" by David Hoskins (MIT licence).
+[Report a fault or suggest a style](https://github.com/Ruuuuuubi/vaultscape/issues/new/choose). The [change log](CHANGELOG.md) lists what is new in each version.
 
 ## Licence
 
-[MIT](LICENSE)
+Vaultscape has the [MIT licence](LICENSE). The logo and the pictures on this page belong to the project and have the same licence.
+
+One short function comes from another author, also with the MIT licence. See [THIRD-PARTY.md](THIRD-PARTY.md).
+
+Vaultscape is a community plugin. It is not made or endorsed by Obsidian.

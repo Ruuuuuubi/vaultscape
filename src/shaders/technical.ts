@@ -389,3 +389,77 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     }
 }
 `;
+
+/* Circuit board: tracks in groups that turn at 45 degrees, chips, and light
+ * that runs along the tracks. */
+export const CIRCUIT_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float n = kp[0], u = n / ref.y; vec2 q = (rp - 0.5 * ref) / ref.y * n + 100.0, id = floor(q), f = fract(q);
+    float h = hash(id + 0.5), ND = floor(kp[1] + 0.5), sp = 0.115, best = 9.0, way = 0.0, pad = 9.0, chip = 9.0;
+    vec2 e = f - 0.5;
+    if (h < kp[2] * 0.30) {   // a chip with pins on four sides
+        chip = max(abs(e.x), abs(e.y)) - 0.30;
+        for (int i = 0; i < 5; i++) { float o = (float(i) - 0.5 * (ND - 1.0)) * sp; if (float(i) >= ND) break; best = min(best, chip > 0.0 ? min(abs(e.x - o), abs(e.y - o)) : 9.0); }
+        way = length(e);
+    } else if (h < 0.52) {    // straight on, the other direction ends in pads
+        bool fl = hash(id + 7.7) > 0.5; vec2 s = fl ? e.yx : e;
+        for (int i = 0; i < 5; i++) {
+            if (float(i) >= ND) break; float o = (float(i) - 0.5 * (ND - 1.0)) * sp, end = 0.5 * sp * ND + 0.10 + 0.045 * mod(float(i), 2.0);
+            best = min(best, abs(s.y - o)); best = min(best, abs(s.y) > end ? abs(s.x - o) : 9.0); pad = min(pad, length(vec2(s.x - o, abs(s.y) - end)));
+        }
+        way = s.x;
+    } else {                  // two bends
+        vec2 s = h > 0.76 ? vec2(1.0 - f.x, f.y) : f; if (s.x + s.y > 1.0) s = 1.0 - s;
+        float d = max(max(s.x, s.y), (s.x + s.y) * 0.75);
+        for (int i = 0; i < 5; i++) { if (float(i) >= ND) break; best = min(best, abs(d - 0.5 - (float(i) - 0.5 * (ND - 1.0)) * sp)); }
+        way = s.x - s.y;
+    }
+    float w = max(0.017, 0.55 * lw() * u), tr = 1.0 - smoothstep(w, w + u, best), pd = (1.0 - smoothstep(0.036, 0.036 + u, pad)) * smoothstep(0.013 - u, 0.013 + u, pad);
+    float slow = fbm(id * 0.21 + 0.02 * t), run = pow(0.5 + 0.5 * sin(1.7 * fbm(q * 0.35) * 9.0 + (q.x + q.y) * 0.9 - 0.9 * t * kp[4]), 10.0), on = kp[3] * run * smoothstep(0.30, 0.62, slow);
+    g = 0.04 + 0.04 * slow + 0.30 * max(tr, pd) + on * (0.75 * max(tr, pd) + 0.26 * exp(-best / 0.05)); a = max(tr, pd) * 0.45 + on * clamp(max(tr, pd) + 0.8 * exp(-best / 0.05), 0.0, 1.0); hot = 0.55 * on * on * max(tr, pd); ink = 0.35 * (1.0 - max(tr, pd));
+    if (chip < 0.05) {
+        float in_ = smoothstep(u, -u, chip), ed = 1.0 - smoothstep(0.0, 1.4 * lw() * u, abs(chip)), dot_ = 1.0 - smoothstep(0.022, 0.022 + u, length(e + vec2(0.215)));
+        g = mix(g, 0.10 + 0.05 * (0.5 - e.y), in_) + 0.45 * ed + 0.25 * dot_; a = mix(a, 0.10, in_) + 0.6 * ed + 0.5 * dot_; ink = mix(ink, 0.60, in_) * (1.0 - ed); hot *= 1.0 - in_;
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Radar: rings, a beam that turns, and points that fade after it passes. */
+export const RADAR_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], 0.0); float R = kp[2], u = 1.0 / unit(), r = length(q), an = atan(q.x, q.y), in_ = smoothstep(R + u, R - u, r);
+    float turn = 0.55 * t * kp[4], be = mod(turn - an, 6.28318), beam = exp(-be * 1.25 / kp[5]) * in_, edge = exp(-min(be, 6.28318 - be) * max(r, 0.01) / (1.6 * u)) * in_;
+    float rn = max(floor(kp[3] + 0.5), 1.0), rv = r / R * rn, ring = ln((fract(rv - 0.5) - 0.5) * R / rn / u, lw()) * step(r, R + 2.0 * u) * step(0.4, rv);
+    float cr = max(ln(q.x / u, lw()), ln(q.y / u, lw())) * in_, dg = degrees(an), ti = (fract(dg / 5.0 - 0.5) - 0.5) * radians(5.0) * r / u, big = step(abs(fract(dg / 30.0 - 0.5) - 0.5) * 30.0, 2.0);
+    float tick = ln(ti, lw()) * step(R * mix(1.015, 1.0, big), r) * step(r, R * mix(1.035, 1.055, big));
+    g = 0.03 + in_ * (0.06 + 0.44 * beam) + 0.32 * ring + 0.20 * cr + 0.60 * edge + 0.32 * tick; a = in_ * (0.10 + 0.75 * beam) + 0.45 * ring + 0.3 * cr + edge + 0.45 * tick; hot = 0.45 * edge * smoothstep(0.0, 0.5 * R, r); ink = 0.45 * in_ * (1.0 - beam);
+    // Land that the beam finds.
+    float land = smoothstep(0.52, 0.60, fbm(q / R * 2.1 + 7.0)) * smoothstep(0.25, 0.6, r / R) * in_; g += kp[7] * land * (0.05 + 0.30 * beam) * (0.6 + 0.8 * noise(q / R * 40.0)); a = max(a, kp[7] * land * (0.15 + 0.7 * beam));
+    for (int i = 0; i < 14; i++) {
+        float f = float(i); if (f >= kp[6]) break;
+        float pa = 6.28318 * hash(vec2(f, 3.1)) + 0.02 * t * (hash(vec2(f, 5.0)) - 0.5) * kp[4], pr = R * (0.18 + 0.74 * hash(vec2(f, 8.2))), ag = mod(turn - pa, 6.28318); vec2 d = q - pr * vec2(sin(pa), cos(pa));
+        float l = length(d) / R, on = exp(-ag * 0.42), c = exp(-l * l / 0.00030) + 0.45 * exp(-l / 0.030); g += on * c; a = max(a, on * clamp(1.5 * c, 0.0, 1.0)); hot = max(hot, on * 0.7 * exp(-l * l / 0.00006));
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Sound wave: thin lines that swing together. */
+export const SOUND_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y, x = rp.x / ref.x, X = rp.x / ref.y, y = rp.y / ref.y - kp[0], T = t * 0.5 * kp[4];
+    float env = pow(sin(3.14159 * clamp(x, 0.0, 1.0)), 1.3) * (0.45 + 0.75 * fbm(vec2(x * 3.0 - 0.10 * T, 0.15 * T)));
+    g = 0.04; a = 0.0;
+    float grid = max(ln((fract(X * 10.0) - 0.5) / 10.0 / u, 1.0), ln((fract(y * 10.0) - 0.5) / 10.0 / u, 1.0)); g += 0.09 * grid * kp[5]; a += 0.12 * grid * kp[5];
+    for (int i = 0; i < 16; i++) {
+        float f = float(i); if (f >= kp[1]) break;
+        float s = kp[1] > 1.0 ? f / (kp[1] - 1.0) : 0.0, k = 6.28318 * kp[3], am = kp[2] * 0.27 * env * mix(1.0, -0.55, s);
+        float p1 = X * k - 1.9 * T + 1.1 * s, p2 = X * k * 0.37 + 0.9 * T + 2.3 * s, p3 = X * k * 2.3 - 3.1 * T;
+        float v = am * (0.62 * sin(p1) + 0.42 * sin(p2) + 0.13 * sin(p3)), dv = am * k * (0.62 * cos(p1) + 0.42 * 0.37 * cos(p2) + 0.13 * 2.3 * cos(p3));
+        float d = abs(y - v) / sqrt(1.0 + dv * dv), main_ = 1.0 - s, l = ln(d / u, lw() * mix(0.8, 1.7, main_ * main_)), gl = exp(-d / 0.012) * main_ * main_, br = mix(0.16, 0.95, main_ * main_);
+        g += 0.75 * l * br + 0.20 * gl; a = max(a, clamp(l * mix(0.45, 1.0, main_) + 0.8 * gl, 0.0, 1.0)); hot = max(hot, 0.6 * l * smoothstep(0.75, 1.0, main_));
+    }
+    ink = 0.30 * (1.0 - clamp(2.0 * a, 0.0, 1.0)); a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

@@ -1,0 +1,41 @@
+name: Report a fault
+description: Something does not work or looks wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: Say what you did, what you saw, and what you expected. A picture helps. Hide private notes first.
+    validations:
+      required: true
+  - type: input
+    id: style
+    attributes:
+      label: Which style?
+      placeholder: Black hole
+  - type: input
+    id: device
+    attributes:
+      label: Device and system
+      placeholder: Laptop with Windows 11, or iPhone 15
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Version of Obsidian and of Vaultscape
+      placeholder: Obsidian 1.16.2, Vaultscape 1.1.0
+    validations:
+      required: true
+  - type: input
+    id: theme
+    attributes:
+      label: Theme
+      placeholder: Default, dark
+  - type: textarea
+    id: console
+    attributes:
+      label: Messages in the console
+      description: On a computer, press Ctrl+Shift+I (Cmd+Option+I on a Mac), open Console, and copy the red lines.
+      render: text
