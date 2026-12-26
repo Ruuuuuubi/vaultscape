@@ -1082,3 +1082,152 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
 `;
+
+/* ---- Added in version 1.2.0 ---- */
+/* A lighthouse on a headland. Its beam turns through the mist. */
+export const LIGHTHOUSE_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float H = 0.74, T = 0.42 * t * kp[1], sz = kp[4];
+    float X = kp[0] * wd, foot = H - 0.10 * sz; vec2 L = vec2(X, foot - 0.335 * sz), d = q - L;
+    float mist = 0.55 + 0.95 * fbv(vec2(q.x * 1.5 - 0.025 * t, q.y * 3.2 + 0.01 * t)), low = exp(-abs(q.y - H) * 6.0);
+    g = 0.03 + 0.16 * low * mist + sky(q, u, kp[3]) * smoothstep(H, H - 0.35, q.y); a = 0.35 * low; ink = 0.35 * (1.0 - low);
+    // The beam turns: to the side it is long and thin, to you it is short and wide.
+    float beam = 0.0, cs = cos(T), sn = sin(T);
+    for (int i = 0; i < 2; i++) {
+        float s = i == 0 ? 1.0 : -1.0, c = cs * s, f = sn * s, al = d.x * sign(c), sp = 0.035 + 0.30 * pow(abs(f), 3.0), w = 0.008 + sp * max(al, 0.0);
+        beam += smoothstep(-0.004, 0.010, al) * exp(-d.y * d.y / (w * w)) * exp(-max(al, 0.0) * (0.75 / max(abs(c), 0.12))) * (0.35 + 0.65 * abs(c)) * step(0.0, abs(c) - 0.02);
+        beam += 1.5 * pow(max(-f, 0.0), 60.0) * exp(-length(d) * 7.0);
+    }
+    beam *= kp[2] * mist; float lamp = exp(-length(d) * 38.0) + 0.35 * exp(-length(d) * 9.0);
+    g += 0.80 * beam + lamp; a = max(a, clamp(1.1 * beam + lamp, 0.0, 1.0)); hot = clamp(0.75 * exp(-length(d) * 60.0) + 0.22 * beam * beam, 0.0, 1.0); ink *= 1.0 - clamp(beam + lamp, 0.0, 1.0);
+    // The sea, with the light of the lamp in it.
+    float y = q.y - H;
+    if (y > 0.0) {
+        float z = 0.05 / (y + 0.012), wv = vn(vec2(q.x * z * 9.0 + 0.25 * t, z * 22.0 + 0.5 * t)) * 0.6 + vn(vec2(q.x * z * 21.0 - 0.3 * t, z * 47.0 + 0.8 * t)) * 0.4;
+        float path = exp(-abs(q.x - X) / (0.05 + 0.55 * y)) * exp(-y * 3.0), side_ = 0.0; side_ = exp(-y * 9.0) * abs(cs) * kp[2];
+        float li = smoothstep(0.52, 0.78, wv); g = 0.06 + 0.10 * wv * exp(-y * 4.0) + li * (0.75 * path * (0.5 + 0.5 * abs(cs)) + 0.30 * side_); a = li * (path + 0.5 * side_) + 0.12; hot = 0.35 * li * path; ink = 0.45 * (1.0 - li * path);
+    }
+    // The headland.
+    float dx = (q.x - X) / (0.46 * sz), top = foot + 0.10 * sz * smoothstep(0.12, 1.0, abs(dx)) * 1.15 + 0.014 * (vn(vec2(q.x * 22.0, 3.0)) - 0.5) + 0.03 * sz * (vn(vec2(q.x * 7.0, 8.0)) - 0.5) * smoothstep(0.1, 0.4, abs(dx));
+    float rock = smoothstep(-u, u, q.y - top) * step(abs(dx), 1.0) * smoothstep(H + 0.018 + u, H + 0.018, q.y - 0.012 * vn(vec2(q.x * 30.0, 1.0)));
+    float rl = exp(-(q.y - top) * 30.0) * exp(-abs(dx) * 2.5); g = mix(g, 0.05 + 0.30 * rl, rock); a = mix(a, 0.6 * rl, rock); hot *= 1.0 - rock; ink = mix(ink, 0.75 * (1.0 - rl), rock);
+    // The tower: a tapered wall with two bands, a gallery and a lamp room.
+    float ty = (foot + 0.01 - q.y) / (0.345 * sz), hw = sz * mix(0.034, 0.019, clamp(ty, 0.0, 1.0)), wall = smoothstep(u, -u, abs(d.x) - hw) * step(0.0, ty) * step(ty, 0.93);
+    float rnd = clamp(d.x / hw, -1.0, 1.0), band = step(0.28, ty) * step(ty, 0.46) + step(0.64, ty) * step(ty, 0.80), sh = 0.16 + 0.34 * sqrt(1.0 - rnd * rnd) * (0.75 - 0.35 * rnd);
+    g = mix(g, sh * mix(1.35, 0.85, band), wall); a = mix(a, band * 0.95, wall); hot *= 1.0 - wall; ink = mix(ink, 0.0, wall);
+    float gal = smoothstep(u, -u, abs(d.x) - 0.029 * sz) * smoothstep(0.0055 * sz + u, 0.0055 * sz, abs(q.y - L.y - 0.019 * sz)); g = mix(g, 0.22, gal); a *= 1.0 - gal; hot *= 1.0 - gal;
+    float roof = smoothstep(u, -u, abs(d.x) - 0.020 * sz * clamp((q.y - L.y + 0.040 * sz) / (0.024 * sz), 0.0, 1.0)) * step(q.y, L.y - 0.016 * sz) * step(L.y - 0.040 * sz, q.y); g = mix(g, 0.20, roof); a *= 1.0 - roof; hot *= 1.0 - roof;
+    float room = smoothstep(u, -u, abs(d.x) - 0.013 * sz) * smoothstep(0.015 * sz + u, 0.015 * sz, abs(d.y)); g = mix(g, 1.0, room); a = max(a, room); hot = max(hot, 0.9 * room);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Koi in a pond, from above. */
+export const KOI_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float T = 0.09 * t * kp[2];
+    vec2 rf = vec2(0.0); float ring = 0.0;
+    for (int i = 0; i < 4; i++) {   // rings on the water
+        float fi = float(i), k = t * 0.11 + fi * 0.27, c = mod(floor(k), 241.0), f = fract(k); vec2 e = q - vec2(wd * h3(vec2(c, fi + 0.4)), h3(vec2(c, fi + 7.4))); float l = length(e), w = (l - 0.42 * f) * 38.0, am = (1.0 - f) * exp(-w * w * 0.06) * kp[4];
+        ring += am * cos(w * 1.6); rf += e / max(l, 0.001) * am * sin(w * 1.6) * 0.006;
+    }
+    vec2 qq = q + rf + 0.004 * vec2(sin(q.y * 21.0 + 0.8 * t), cos(q.x * 19.0 + 0.7 * t));
+    float dp = fbv(qq * 1.7 + 0.012 * t), n1 = vn(qq * 7.0 + 0.10 * t), n2 = vn(qq * 7.6 - 0.09 * t + 5.0), ca = pow(1.0 - abs(n1 - n2), 16.0) * smoothstep(0.25, 0.75, dp);
+    g = 0.05 + 0.20 * dp + 0.15 * ca + 0.10 * ring; a = 0.55 * dp + 0.4 * ca; ink = 0.40 * (1.0 - dp); hot = 0.0;
+    for (int i = 0; i < 14; i++) {
+        float fi = float(i); if (fi >= kp[0]) break;
+        float h1 = h3(vec2(fi, 1.3)), h2 = h3(vec2(fi, 5.7)), h4 = h3(vec2(fi, 9.1)), S = 0.105 * kp[1] * (0.65 + 0.6 * h1), w = T * (0.75 + 0.5 * h2) * (h4 > 0.5 ? 1.0 : -1.0) + 40.0 * h4, k2 = 0.62 + 0.3 * h1;
+        vec2 A = vec2((0.22 + 0.30 * h2) * wd, 0.20 + 0.26 * h4), c = vec2(wd * (0.5 + 0.20 * (h1 - 0.5)), 0.5 + 0.2 * (h2 - 0.5)) + A * vec2(sin(w), sin(k2 * w + 6.3 * h1)), v = A * vec2(cos(w), k2 * cos(k2 * w + 6.3 * h1)) * (h4 > 0.5 ? 1.0 : -1.0);
+        vec2 dir = normalize(v + 0.0001), e = (qq - c) / S; if (dot(e, e) > 3.6) continue;
+        float x = dot(e, dir), y = dot(e, vec2(-dir.y, dir.x)), bw = t * 2.6 * kp[2] * (0.7 + 0.5 * h2) + 30.0 * h1; y += 0.13 * (1.0 - x) * (1.0 - x) * 0.35 * sin(2.1 * x + bw) - 0.02 * sin(bw);
+        float b = 1.5 * u / S, W = 0.235 * sqrt(max(1.0 - x * x, 0.0)) * mix(0.35, 1.0, smoothstep(-1.15, 0.15, x)), body = smoothstep(b, -b, abs(y) - W) * step(abs(x), 1.0);
+        float tx = clamp((-0.72 - x) / 0.62, 0.0, 1.0), tail = smoothstep(b, -b, abs(y) - 0.05 - 0.24 * tx) * step(x, -0.72) * smoothstep(-b, b, x + 1.42 - 0.30 * (1.0 - min(abs(y) / 0.28, 1.0)));
+        vec2 fn = rot(-0.85) * (vec2(x - 0.30, abs(y) - 0.25)) / vec2(0.09, 0.21); float fin = smoothstep(1.0 + 4.0 * b, 1.0 - 4.0 * b, length(fn));
+        vec2 so = qq - c - vec2(0.018, 0.026); e = so / S; float sx = dot(e, dir), sy = dot(e, vec2(-dir.y, dir.x)); float shd = exp(-6.0 * max(length(vec2(sx * 0.95, sy * 3.2)) - 0.75, 0.0));
+        g *= 1.0 - 0.6 * shd; ink = max(ink, 0.7 * shd);
+        float thin = max(tail, fin) * (1.0 - body) * (0.55 + 0.25 * sin(26.0 * atan(y, x + 0.4))); g = mix(g, 0.50, thin); a = mix(a, 0.45 + 0.4 * h2, thin); ink *= 1.0 - thin;
+        float pt = smoothstep(0.50, 0.58, vn(vec2(x * 2.3 + 19.0 * h1, y * 3.0 + 7.0 + 11.0 * h2)) + 0.22 * (h4 - 0.4) * 2.0 * kp[5]), rn = 1.0 - pow(abs(y) / max(W, 0.02), 2.0), sc_ = 0.94 + 0.06 * sin(x * 60.0) * sin(y * 70.0);
+        float eye = smoothstep(0.035 + b, 0.035 - b, length(vec2(x - 0.76, abs(y) - 0.105)));
+        g = mix(g, (0.42 + 0.50 * rn) * sc_ * (1.0 - 0.8 * eye), body); a = mix(a, pt, body); hot = mix(hot, (0.10 + 0.32 * rn * rn) * (1.0 - 0.8 * pt) * (1.0 - eye), body); ink *= 1.0 - body;
+    }
+    // Leaves of water lilies, on top.
+    vec2 s = q * 2.6 + vec2(0.012 * t, 3.0), c = floor(s), r = fract(s);
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+        vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0); float h = h3(id + 0.6), h2 = h3(id + 3.9); if (h > kp[3] * 0.6) continue;
+        vec2 e = r - k - 0.25 - 0.5 * vec2(h2, h3(id + 8.2)); float R = 0.17 + 0.22 * h2, l = length(e), an = atan(e.y, e.x) + 6.28 * h + 0.03 * sin(0.4 * t + 9.0 * h), b = 3.0 * u;
+        an = mod(an + 3.14159, 6.28318) - 3.14159; float leaf = smoothstep(b, -b, l - R * (1.0 + 0.02 * sin(9.0 * an))) * smoothstep(-0.02, 0.02, abs(an) - 0.16), vein = pow(abs(cos(an * 6.0)), 40.0) * smoothstep(0.0, R, l) + 0.0;
+        float rim = smoothstep(R * 0.88, R, l); g = mix(g, 0.15 + 0.16 * h2 + 0.10 * vein + 0.16 * rim, leaf); a = mix(a, 0.55 + 0.3 * h2, leaf); hot *= 1.0 - leaf; ink *= 1.0 - leaf;
+        ink = max(ink, 0.45 * (1.0 - leaf) * exp(-max(length(e - 0.035) - R, 0.0) * 26.0));
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Hot-air balloons over misty hills. */
+export const BALLOONS_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float H = 0.72, sx = kp[3] * wd; vec2 sun = vec2(sx, H - 0.10);
+    float sd = length(q - sun), halo = exp(-sd * 2.4), low = exp(-abs(q.y - H) * 3.6), cl = fbv(vec2(q.x * 1.2 - 0.008 * t, q.y * 4.5)); cl = smoothstep(0.45, 0.85, cl);
+    float disc = smoothstep(0.042 + u, 0.042 - u, sd); g = 0.04 + 0.34 * halo + 0.16 * low + 0.12 * cl * (0.4 + halo); a = 0.85 * halo + 0.35 * low + 0.2 * cl; g = mix(g, 0.95, disc); a = max(a, disc); hot = 0.55 * disc + 0.15 * halo * halo; ink = 0.35 * (1.0 - halo) * (1.0 - low);
+    // The hills, each with mist at its foot.
+    for (int i = 0; i < 4; i++) {
+        float f = float(i) / 3.0, n = mix(3.6, 1.3, f), top = H - 0.04 + 0.075 * float(i) - mix(0.09, 0.15, f) * kp[4] * (fbv(vec2(q.x * n + 11.0 * f + 0.0008 * t, 3.0 + f)) - 0.25), s = q.y - top, in_h = smoothstep(-u, u, s), ms = exp(-s * mix(16.0, 7.0, f));
+        float li = (0.35 + 0.9 * exp(-abs(q.x - sx) * 1.3)); g = mix(g, (0.24 - 0.16 * f) * (0.35 + 0.65 * (1.0 - ms)) * li + 0.05 * exp(-s * 90.0) * li + 0.16 * smoothstep(0.02, 0.16, s) * (1.0 - f) * li, in_h); a = mix(a, 0.55 * (1.0 - 0.6 * f) * li, in_h); hot *= 1.0 - in_h; ink = mix(ink, 0.30 + 0.45 * f, in_h);
+    }
+    for (int i = 0; i < 12; i++) {
+        float fi = float(i); if (fi >= kp[0]) break;
+        float f = kp[0] > 1.5 ? fi / (kp[0] - 1.0) : 1.0, h1 = h3(vec2(fi, 2.2)), h2 = h3(vec2(fi, 7.6)), h4 = h3(vec2(fi, 4.9)), R = mix(0.020, 0.098, f * f) * kp[1] * (0.85 + 0.3 * h2), dr = 0.0035 * t * kp[2] * (0.35 + f) + fi * 0.618;
+        vec2 c = vec2(fract(dr) * (wd + 0.5) - 0.25, mix(0.52, 0.30, f) + 0.30 * (h1 - 0.5) + 0.010 * sin(0.21 * t * kp[2] + 30.0 * h2)), d = (q - c) / R; if (abs(d.x) > 1.3 || d.y < -1.3 || d.y > 2.2) continue;
+        float b = u / R, s = clamp((d.y - 0.30) / 1.0, 0.0, 1.0), w = d.y < 0.30 ? sqrt(max(1.0 - d.y * d.y, 0.0)) : 0.954 - 0.734 * s * (0.62 + 0.38 * s), env = smoothstep(b, -b, abs(d.x) - w) * step(d.y, 1.30);
+        float lon = asin(clamp(d.x / max(w, 0.01), -1.0, 1.0)), gore = lon * 5.0 / 3.14159 * 1.6 + 0.5, st = h4 < 0.5 ? step(0.5, fract(gore * 0.5 + 0.25)) : (h4 < 0.75 ? step(0.5, fract((d.y + 0.12 * abs(fract(gore) - 0.5)) * 1.7)) : smoothstep(0.30, 0.26, abs(d.y - 0.05 + 0.25 * (abs(fract(gore) - 0.5) - 0.25))));
+        float sg = sign(sx - c.x), li = 0.42 + 0.42 * sg * sin(lon) * 0.9 + 0.16 * d.y, seam = 1.0 - 0.25 * smoothstep(0.42, 0.5, abs(fract(gore) - 0.5)), fl = smoothstep(0.72, 0.95, sin(0.5 * t * kp[2] + 40.0 * h1)), burn = fl * exp(-max(1.25 - d.y, 0.0) * 1.8), fog = mix(0.55, 1.0, f);
+        g = mix(g, (clamp(li, 0.30, 1.0) * seam * mix(1.0, 0.80, st) + 0.55 * burn) * fog, env); a = mix(a, clamp(st * 0.95 + 0.7 * burn, 0.0, 1.0), env); hot = mix(hot, 0.5 * burn + 0.22 * (1.0 - st) * smoothstep(0.6, 1.0, li), env); ink *= 1.0 - env;
+        float bs = smoothstep(b, -b, abs(d.x) - 0.15) * smoothstep(b, -b, abs(d.y - 1.80) - 0.13), rp_ = smoothstep(1.2 * b + 0.012, 0.012, abs(abs(d.x) - mix(0.21, 0.14, clamp((d.y - 1.30) / 0.4, 0.0, 1.0)))) * step(1.30, d.y) * step(d.y, 1.70), m = max(bs, 0.7 * rp_);
+        g = mix(g, 0.13 + 0.12 * fl, m); a *= 1.0 - 0.7 * m; hot *= 1.0 - m; ink = mix(ink, 0.35, m);
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Paper lanterns rise over still water. */
+export const LANTERNS_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y; vec2 q = rp / ref.y; float W = kp[3], y = q.y - W, wet = smoothstep(-u, u, y), dim_ = 1.0;
+    // Below the water line the picture is a mirror with small waves.
+    if (y > 0.0) { float z = 0.05 / (y + 0.02); q.y = W - y * 1.05; q.x += (vn(vec2(q.x * 7.0, z * 26.0 + 0.7 * t)) - 0.5) * (0.012 + 0.10 * y); q.y += (vn(vec2(q.x * 4.0, z * 32.0 - 0.6 * t)) - 0.5) * 0.10 * y; dim_ = 0.62 * exp(-y * 0.9); }
+    float low = exp(-abs(y) * 5.0); g = 0.03 + 0.10 * low + 0.8 * sky(q, u, kp[4]) * (1.0 - wet); a = 0.4 * low; ink = 0.35 * (1.0 - low);
+    float hl = W - 0.012 - 0.085 * fbv(vec2(q.x * 2.1, 4.0)), hill = smoothstep(-u, u, q.y - hl); g = mix(g, 0.055, hill); a *= 1.0 - 0.8 * hill; ink = mix(ink, 0.55, hill);
+    for (int L = 0; L < 4; L++) {
+        float f = float(L) / 3.0, n = mix(13.0, 3.3, f), v = 0.016 * kp[2] * mix(0.6, 1.3, f); vec2 s = vec2(q.x + 0.006 * t * v * 30.0, q.y + t * v) * n + 17.3 * float(L), c = floor(s), r = fract(s);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0); float h = h3(id + 0.9), h2 = h3(id + 6.1); if (h > kp[0] * 0.42) continue;
+            float sw = 0.6 * t * (0.6 + 0.6 * h2) + 40.0 * h; vec2 o = vec2(0.5 + 0.24 * sin(0.4 * sw) * h2, 0.35 + 0.3 * h2), d = rot(0.10 * sin(sw)) * (r - k - o) / (0.20 * kp[1] * (0.75 + 0.5 * h2));
+            float py = (id.y + o.y), at_ = smoothstep(W - 0.02, W - 0.10, q.y + 0.0), b = 1.3 * n * u / 0.2 + 0.03, ty = clamp((d.y + 1.15) / 2.3, 0.0, 1.0), w = 0.80 * (1.0 - 0.20 * ty) * (1.0 - 0.45 * pow(1.0 - ty, 7.0));
+            float bd = smoothstep(b, -b, abs(d.x) - w) * smoothstep(b, -b, abs(d.y) - 1.15), l = length(d * vec2(1.0, 0.8)), glow = exp(-max(l - 0.6, 0.0) * 1.7) * 0.42, fk = 0.90 + 0.10 * sin(3.1 * t + 60.0 * h);
+            float fire = exp(-length((d - vec2(0.0, 0.85)) * vec2(1.0, 0.62)) * 1.35), rib = 1.0 - 0.10 * smoothstep(0.35, 0.5, abs(fract(d.x * 1.9 + 0.5) - 0.5)), al = mix(0.65, 1.0, f) * at_;
+            g += glow * al * fk * (1.0 - bd); a = max(a, glow * 1.6 * al * (1.0 - bd)); g = mix(g, (0.42 + 0.75 * fire) * rib * fk, bd * al); a = mix(a, 0.98, bd * al); hot = mix(hot, 0.85 * fire * fire * fk + 0.05, bd * al); ink *= 1.0 - max(bd, min(glow * 2.0, 1.0)) * al;
+        }
+    }
+    g *= dim_; a *= mix(1.0, dim_, 0.5); hot *= dim_; ink = max(ink, 0.35 * wet * (1.0 - clamp(2.0 * g, 0.0, 1.0)));
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Soap bubbles with colours that move over their skin. */
+export const BUBBLES_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y; vec2 q = rp / ref.y; float hz = fbv(q * 1.2 + 0.01 * t); g = 0.03 + 0.10 * hz; a = 0.30 * hz; ink = 0.25 * (1.0 - hz);
+    for (int L = 0; L < 4; L++) {
+        float f = float(L) / 3.0, n = mix(7.5, 1.9, f), v = 0.018 * kp[2] * mix(0.6, 1.3, f); vec2 s = vec2(q.x - 0.25 * t * v, q.y + t * v) * n + 11.9 * float(L), c = floor(s), r = fract(s);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0); float h = h3(id + 0.7), h2 = h3(id + 5.3); if (h > kp[0] * 0.55) continue;
+            float R = 0.36 * kp[1] * (0.45 + 0.6 * h2), w = 0.5 * t * (0.5 + 0.6 * h2) + 40.0 * h; vec2 d = (r - k - 0.5 - 0.14 * vec2(sin(w), cos(0.8 * w))) / R; d *= 1.0 + 0.025 * vec2(sin(1.7 * w), -sin(1.7 * w));
+            float l = length(d), b = n * u / R; if (l > 1.0 + 2.0 * b) continue;
+            float in_b = smoothstep(1.0 + b, 1.0 - b, l), nz = sqrt(max(1.0 - l * l, 0.0)), fr = pow(1.0 - nz, 2.6), film = vn(d * 1.6 + vec2(0.12 * t, 9.0 * h)) + 0.8 * d.y + 0.9 * l * l, bnd = 0.5 + 0.5 * sin(9.0 * film + 0.3 * t + 20.0 * h);
+            float s1 = exp(-dot((d - vec2(-0.45, -0.52)) * vec2(1.0, 1.5), (d - vec2(-0.45, -0.52)) * vec2(1.0, 1.5)) * 38.0), s2 = exp(-dot(d - vec2(0.42, 0.52), d - vec2(0.42, 0.52)) * 60.0), arc = smoothstep(0.80, 0.86, l) * smoothstep(0.95, 0.90, l) * smoothstep(0.55, 0.95, dot(d / max(l, 0.01), normalize(vec2(-0.6, -0.8))));
+            float al = in_b * mix(0.55, 1.0, f) * kp[3]; g += al * (0.95 * fr * (0.55 + 0.45 * bnd) + 0.05 + 0.9 * s1 + 0.5 * s2 + 0.45 * arc); a = mix(a, clamp(bnd * 1.05, 0.0, 1.0), al * clamp(fr * 1.6 + 0.35, 0.0, 1.0)); hot = max(hot, al * (0.85 * s1 + 0.45 * s2 + 0.4 * arc + 0.18 * fr)); ink *= 1.0 - 0.5 * al * fr;
+        }
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

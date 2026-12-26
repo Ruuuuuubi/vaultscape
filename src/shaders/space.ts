@@ -842,3 +842,52 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
 `;
+
+/* ---- Added in version 1.2.0 ---- */
+/* A tunnel of gas and stars that bends in front of you. The noise repeats
+ * along the tunnel, so it stays sharp after many hours. */
+export const WORMHOLE_FIELD = `
+float np(vec3 p, float per) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    vec2 o = i.xy + mod(i.z, per) * vec2(37.0, 17.0), q = i.xy + mod(i.z + 1.0, per) * vec2(37.0, 17.0), e = vec2(1.0, 0.0);
+    return mix(mix(mix(h3(o), h3(o + e), f.x), mix(h3(o + e.yx), h3(o + 1.0), f.x), f.y), mix(mix(h3(q), h3(q + e), f.x), mix(h3(q + e.yx), h3(q + 1.0), f.x), f.y), f.z);
+}
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], 0.0); float T = 0.10 * t, z = -log(max(length(q), 0.07));
+    q -= min(0.022 * kp[3], 0.034) * z * vec2(sin(0.4 * z + 1.3 * T), cos(0.4 * z + T));
+    float r = max(length(q), 0.003), lr = -log(r), v = lr * 1.5 + 1.6 * T * kp[2], tw = atan(q.y, q.x) + 0.8 * kp[4] * lr;
+    vec3 w = vec3(cos(tw) * 1.5 + 9.0, sin(tw) * 1.5 + 9.0, v); float n = 0.0, am = 0.52, pr = 32.0;
+    for (int i = 0; i < 5; i++) { n += am * np(w, pr); w = w * 2.0; pr *= 2.0; am *= 0.52; }
+    float gas = smoothstep(0.34, 0.86, n), li = exp(-1.25 * r) * smoothstep(0.0, 0.10, r), rib = pow(0.5 + 0.5 * cos(6.28318 * v * 2.0), 10.0) * kp[6];
+    float st = 0.0;
+    for (int L = 0; L < 2; L++) {
+        float f = float(L), na = 40.0 + 30.0 * f; vec2 s = vec2(fract(tw / 6.28318) * na, v * (4.0 + 2.0 * f)), c = floor(s), k = fract(s) - 0.5; c.y = mod(c.y, 241.0);
+        float h = h3(c + 13.0 * f + 0.3); if (h > kp[5] * 0.45) continue;
+        float wx = max(0.10, 0.8 * na / (6.28318 * r * unit())); st += exp(-k.x * k.x / (wx * wx)) * exp(-k.y * k.y * 14.0) * (0.3 + 0.7 * h3(c + 4.4)) * smoothstep(0.03, 0.35, r);
+    }
+    float core = exp(-r * r / 0.0035) + 0.55 * exp(-r * 9.0);
+    g = 0.02 + (1.05 * gas * gas + 0.35 * rib * (0.35 + n)) * li + 0.85 * st + core; a = clamp((0.95 * gas + 0.4 * rib) * mix(1.35, 0.6, peak) + 0.5 * exp(-r * 6.0), 0.0, 1.0);
+    hot = clamp(0.9 * core + 0.35 * st + 0.4 * li * smoothstep(0.75, 1.0, gas), 0.0, 1.0); ink = 0.7 * (1.0 - gas) * (1.0 - smoothstep(0.0, 0.5, g));
+}
+`;
+
+/* Two heavy stars circle each other, and waves run out over a net. */
+export const GWAVES_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float ti = max(sin(radians(kp[3])), 0.12), sc = 1.0 / max(kp[2], 0.05), T = 0.45 * t * kp[6], u = sc / unit();
+    vec2 s = obj(rp, kp[0], kp[1], 0.0) * sc, q = vec2(s.x, s.y / ti);
+    float r = length(q), ph = 13.0 * kp[4] * r - 2.0 * atan(q.y, q.x) - 2.0 * T, am = smoothstep(0.10, 0.40, r) * exp(-0.55 * r);
+    // The net goes up and down with the waves. More than this, and it folds.
+    q.y -= min(0.030 * kp[5] / kp[4], 0.05) * am * sin(ph) * sqrt(1.0 - ti * ti) / ti;
+    float far_ = exp(-0.55 * r), up = min(kp[5], 1.6) * am * (0.5 + 0.5 * sin(ph)), n = 12.0, uy = 1.6 * n * u / ti;
+    float net = max(contour(q.x * n, n * u), contour(q.y * n, uy) * smoothstep(1.2, 0.5, uy)) * smoothstep(0.7, 0.2, uy);
+    g = 0.03 + 0.7 * sky(rp / ref.y, 1.0 / ref.y, kp[7]) * (1.0 - far_) + far_ * (0.10 + 0.05 * net) + 0.42 * up + net * (0.10 + 1.0 * up) * smoothstep(0.02, 0.2, far_); a = up * 1.5 + 0.25 * net * far_;
+    hot = 0.55 * net * up * up; ink = 0.45 * (1.0 - clamp(1.6 * up + 0.4 * far_, 0.0, 1.0));
+    for (int i = 0; i < 2; i++) {
+        float sg = i == 0 ? 1.0 : -1.0; vec2 c = 0.115 * sg * vec2(cos(T), sin(T)); float d = length(s - vec2(c.x, c.y * ti + 0.02)), R = 0.046;
+        float gl = exp(-max(d - R, 0.0) * 16.0), b = 1.0 - smoothstep(R - 1.5 * u, R + 1.5 * u, d), li = sqrt(max(1.0 - d * d / (R * R), 0.0));
+        g += 0.55 * gl; a = max(a, gl); g = mix(g, 0.55 + 0.45 * li, b); hot = max(hot, max(0.35 * gl * gl, b * (0.45 + 0.4 * li))); ink *= 1.0 - gl;
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

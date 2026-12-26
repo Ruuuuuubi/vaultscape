@@ -2,17 +2,25 @@
 <h1 align="center">Vaultscape</h1>
 <p align="center">Slow, moving pictures behind your notes in Obsidian.</p>
 
-![A note in front of the Black hole style, with the side panels open](docs/black-hole.webp)
+![A tour of twelve styles behind the same note, in dark and light themes and in different colours](docs/showcase.webp)
 
-Choose one of 63 drawn styles and adjust it, or use your own pictures and videos. The text stays on top and stays easy to read.
+Choose one of 77 drawn styles and adjust it, or use your own pictures and videos. The text stays on top and stays easy to read.
 
-The plugin draws each style itself, on the graphics card. You do not have to find or download anything.
+The plugin draws each style itself, on the graphics card. You do not have to find or download anything. The tour above shows some styles faster than normal.
 
 ## Pictures
 
-| Jellyfish | Above the clouds, on a light theme |
+| Lighthouse | Koi pond |
 |---|---|
-| ![Jellyfish behind a note](docs/jellyfish.jpg) | ![Clouds behind a note on a light theme](docs/light-theme.jpg) |
+| ![A lighthouse beam behind a note](docs/lighthouse.jpg) | ![Koi behind a note](docs/koi.jpg) |
+| **Bridge** | **Linked notes** |
+| ![A bridge at night behind a note](docs/bridge.jpg) | ![Points and lines behind a note](docs/linked-notes.jpg) |
+| **Paper lanterns** | **Jellyfish** |
+| ![Paper lanterns behind a note](docs/lanterns.jpg) | ![Jellyfish behind a note](docs/jellyfish.jpg) |
+| **Wind turbines, on a light theme** | **Above the clouds, on a light theme** |
+| ![Wind turbines behind a note on a light theme](docs/wind-turbines.jpg) | ![Clouds behind a note on a light theme](docs/light-theme.jpg) |
+
+**The colour follows your theme.** Each picture above uses the accent colour of Obsidian. Change that colour, and the background changes with it. You can also give each style its own colour.
 
 **Easy to read, also with a busy picture.** Darken only the part behind the text, and the side panels:
 
@@ -25,23 +33,26 @@ The plugin draws each style itself, on the graphics card. You do not have to fin
 | ![A drawn landscape as an own picture](docs/own-picture.jpg) | ![The settings page](docs/settings.jpg) |
 
 <details>
-<summary><b>See all 63 styles</b></summary>
+<summary><b>See all 77 styles</b></summary>
 
-![All 63 styles in four groups: Space, Nature and places, Technical and Pattern](docs/styles.jpg)
+![All 77 styles in four groups: Space, Nature and places, Technical and Pattern](docs/styles.jpg)
 
 </details>
 
 ## What you can set
 
+- **A quick start:** the group **Start here** has twelve styles that look good without any change. **Random style** picks one for you.
 - **Each style** has its own sliders, for example the size, the angle or the number of stars. Most styles also have ready-made looks.
-- **Colour:** the accent colour of Obsidian, one of seven others, or your own.
+- **Colour:** **Follow theme** uses the accent colour of Obsidian. Or choose one of seven others, or your own.
 - **Visibility:** from full strength to barely visible.
 - **Quick choice:** Calm, Normal or Bold, in one click.
 - **Fade behind text:** hides the picture behind your text. You also set how wide that part is.
 - **Darken:** everything, behind the text, the edges of the page, or the side panels. On a light theme these options make the picture lighter.
-- **Picture on the panels:** how strong the picture is over the side panels.
+- **Side panels:** how strong the picture is there, and how dark.
 - **Draw with dots:** each style in dots, with six patterns.
 - **Your own looks:** save the sliders of a style under a name.
+
+The command **Change to a random style** can have its own hotkey.
 
 Open **Settings > Vaultscape**. A live picture at the top shows each change. In many styles you can drag the object in that picture to move it.
 

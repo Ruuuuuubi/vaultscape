@@ -463,3 +463,130 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     ink = 0.30 * (1.0 - clamp(2.0 * a, 0.0, 1.0)); a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
 `;
+
+/* ---- Added in version 1.2.0 ---- */
+/* A suspension bridge in the evening, with mist and lights on the road. */
+export const BRIDGE_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float W = 0.80, y0 = q.y - W, wet = step(0.0, y0), dm = 1.0;
+    if (y0 > 0.0) { float z = 0.05 / (y0 + 0.015); q.x += (vn(vec2(q.x * 8.0, z * 30.0 + 0.5 * t)) - 0.5) * (0.006 + 0.09 * y0); q.y = W - y0 * 1.15 + (vn(vec2(q.x * 5.0, z * 36.0 - 0.4 * t)) - 0.5) * 0.12 * y0; dm = 0.55 * exp(-y0 * 1.6); }
+    float sx = 0.5 + 0.30 * (kp[5] - 0.5) * 2.0, low = exp(-(W - q.y) * 3.4); vec2 mo = q - vec2(sx * wd, 0.40); float ml = length(mo), halo = exp(-ml * 3.2), disc = smoothstep(0.055 + u, 0.055 - u, ml);
+    g = 0.04 + 0.22 * low + 0.30 * halo + sky(q, u, 0.35) * (1.0 - low) * smoothstep(0.55, 0.1, q.y); a = 0.55 * low + 0.7 * halo; ink = 0.35 * (1.0 - low) * (1.0 - halo); g = mix(g, 0.92, disc); a = max(a, disc); hot = 0.5 * disc;
+    for (int i = 0; i < 2; i++) { float f = float(i), top = W - mix(0.115, 0.055, f) - 0.16 * (fbv(vec2(q.x * mix(1.7, 2.6, f) + 7.0 * f, 2.0)) - 0.42), h = smoothstep(-u, u, q.y - top); g = mix(g, mix(0.17, 0.10, f) + 0.10 * low, h); a = mix(a, 0.35, h); hot *= 1.0 - h; ink = mix(ink, 0.25 + 0.25 * f, h); }
+    float ms = kp[3] * smoothstep(0.30, 0.95, fbv(vec2(q.x * 1.3 - 0.014 * t, q.y * 5.0 + 0.006 * t))) * exp(-abs(q.y - W + 0.05) * 5.5); g = mix(g, 0.46, 0.8 * ms); a = mix(a, 0.6, 0.6 * ms); ink *= 1.0 - ms;
+    // The bridge, from the side.
+    float D = 0.635, sp = 0.31 * kp[0] * wd, x = q.x - 0.5 * wd, ax = abs(x), tw = D - 0.40 * kp[1], cy;
+    if (ax < sp) cy = mix(D - 0.030, tw, (ax / sp) * (ax / sp)); else { float s = (ax - sp) / (0.62 * sp); cy = mix(tw, D - 0.005, s) + 0.045 * s * (1.0 - s) * 2.0; }
+    float slope = ax < sp ? 2.0 * (D - 0.030 - tw) * ax / (sp * sp) : (D - tw) / (0.62 * sp), th = 0.0024 + 0.7 * u, cab = smoothstep(th + u, th, abs(q.y - cy) / sqrt(1.0 + slope * slope)) * step(cy - 0.02, D);
+    float gp = sp / 22.0, hx = abs(fract(ax / gp + 0.5) - 0.5) * gp, hang = smoothstep(0.0006 + 1.1 * u, 0.0006, hx) * step(cy, q.y) * step(q.y, D) * step(ax, sp * 1.60) * 0.55;
+    float dk = smoothstep(u, -u, abs(q.y - D - 0.008) - 0.008), tr = step(D + 0.014, q.y) * step(q.y, D + 0.034), tx = fract(x / 0.020), diag = smoothstep(1.6 * u + 0.0012, 0.0012, min(abs(q.y - D - 0.014 - 0.020 * tx), abs(q.y - D - 0.034 + 0.020 * tx)) * 0.7), bot = smoothstep(0.0014 + u, 0.0014, abs(q.y - D - 0.034)), deck = max(dk, max(tr * diag, bot));
+    float tx2 = abs(ax - sp), leg = 0.0105 * mix(1.35, 1.0, clamp((D - q.y) / (D - tw), 0.0, 1.0)), tower = smoothstep(u, -u, tx2 - leg) * step(tw - 0.012, q.y) * step(q.y, W);
+    float body = max(max(cab, hang), max(deck, tower)), rim = tower * smoothstep(-leg, leg, (x > 0.0 ? 1.0 : -1.0) * (sp - ax) * (sx > 0.5 ? 1.0 : -1.0)) , mk = 1.0 - 0.75 * ms;
+    g = mix(g, 0.46 * cab + 0.30 * hang + 0.12 * deck + (0.10 + 0.22 * rim) * tower, body * mk); a = mix(a, 0.65 * cab + 0.4 * rim, body * mk); hot *= 1.0 - body * mk; ink = mix(ink, 0.55 * max(tower, deck), body * mk);
+    // Lamps, cars and the light on each tower top.
+    float lx = (fract(x / 0.052) - 0.5) * 0.052, ld = length(vec2(lx, q.y - D + 0.014)), lp = kp[2] * (exp(-ld * ld / 0.0000075) + 0.30 * exp(-ld * 85.0)), cr = 0.0;
+    for (int i = 0; i < 2; i++) { float dr = i == 0 ? 1.0 : -1.0, cx = x / 0.115 + dr * 0.16 * t * kp[4] + 50.0, id = mod(floor(cx), 251.0), of = (fract(cx) - 0.3 - 0.4 * h3(vec2(id, dr + 2.0))) * 0.115, dd = length(vec2(of, q.y - D + 0.002)); cr += step(h3(vec2(id, dr + 5.0)), 0.55) * (exp(-dd * dd / 0.000009) + 0.25 * exp(-dd * 70.0)); }
+    float tl = length(vec2(tx2, q.y - tw + 0.020)), tp = (0.55 + 0.45 * sin(1.3 * t)) * (exp(-tl * tl / 0.000012) + 0.35 * exp(-tl * 55.0)), li = lp + 0.9 * cr * step(0.01, kp[4]) + tp;
+    g += li; a = max(a, clamp(1.4 * li, 0.0, 1.0)); hot = max(hot, clamp(0.8 * li * li, 0.0, 0.85)); ink *= 1.0 - clamp(li, 0.0, 1.0);
+    g *= dm; a *= mix(1.0, dm, 0.4); hot *= dm; ink = max(ink, 0.30 * wet); a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Wind turbines at sea. */
+export const TURBINES_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float H = kp[4], y = q.y - H, sx = 0.30 * wd, low = exp(-abs(y) * 4.2); vec2 sd = q - vec2(sx, H - 0.045); float l = length(sd), halo = exp(-l * 2.6);
+    float cl = fbv(vec2(q.x * 0.9 - 0.006 * t, q.y * 6.0 + 3.0)); cl = smoothstep(0.42, 0.85, cl) * kp[5]; float disc = smoothstep(0.050 + u, 0.050 - u, l);
+    g = 0.04 + 0.20 * low + 0.36 * halo + 0.26 * cl * (0.25 + 1.1 * halo); a = 0.40 * low + 0.85 * halo + 0.25 * cl; ink = 0.30 * (1.0 - low) * (1.0 - halo); g = mix(g, 0.95, disc); a = max(a, disc); hot = 0.5 * disc + 0.15 * halo * halo;
+    if (y > 0.0) {
+        float z = 0.05 / (y + 0.010), wv = 0.6 * vn(vec2(q.x * z * 10.0 + 0.2 * t, z * 24.0 + 0.45 * t)) + 0.4 * vn(vec2(q.x * z * 23.0 - 0.25 * t, z * 51.0 + 0.7 * t)), path = exp(-abs(q.x - sx) / (0.06 + 0.7 * y)) * exp(-y * 2.2), li = smoothstep(0.50, 0.78, wv);
+        g = 0.07 + 0.14 * wv * exp(-y * 5.0) + 0.85 * li * path + 0.09 * li; a = 0.20 + li * path * 1.2; hot = 0.40 * li * path; ink = 0.50 * (1.0 - li * path) * (1.0 - exp(-y * 14.0));
+    }
+    for (int i = 0; i < 14; i++) {
+        float fi = float(i); if (fi >= kp[0]) break;
+        float f = kp[0] > 1.5 ? fi / (kp[0] - 1.0) : 1.0, h1 = h3(vec2(fi, 3.1)), h2 = h3(vec2(fi, 8.8)), S = mix(0.085, 0.47, f * f * f) * kp[1], bx = wd * (0.04 + 0.92 * fract(0.13 + fi * 0.618 + 0.05 * h1)), by = H + 0.10 * f * f * f * kp[1] + 0.002; vec2 hb = vec2(bx, by - S), d = q - hb;
+        float R = 0.62 * S; if (abs(d.x) > R * 1.05 || d.y < -R * 1.05 || q.y > by + 0.01) continue;
+        float k = clamp(d.y / S, 0.0, 1.0), tw = smoothstep(u, -u, abs(d.x) - S * mix(0.011, 0.021, k)) * step(0.0, d.y) * step(q.y, by), nc = smoothstep(u, -u, length(d * vec2(1.0, 1.25)) - 0.030 * S), bl = 0.0, r = length(d), an = atan(d.y, d.x) - 0.75 * t * kp[2] * mix(1.2, 0.8, f) - 6.28 * h2;
+        float sc = mod(an, 2.094395) - 1.047198, along = r * cos(sc), ac = r * sin(sc), wb = S * (0.020 * (1.0 - along / R) + 0.006) * smoothstep(0.0, 0.16 * R, along); bl = smoothstep(u, -u, abs(ac + 0.3 * wb) - wb) * step(0.0, along) * step(along, R);
+        float m = max(max(tw, nc), bl), fog = mix(0.60, 0.05, smoothstep(0.0, 0.7, f)) * kp[3], side_ = 0.5 + 0.5 * clamp(-d.x / (0.018 * S), -1.0, 1.0) * sign(bx - sx), lit = 0.34 + 0.46 * side_ * tw + 0.28 * bl; g = mix(g, mix(lit, 0.32, fog), m * (1.0 - 0.55 * fog)); a = mix(a, 0.30 * halo + 0.12, m * (1.0 - fog)); hot = mix(hot, 0.16 * lit, m); ink *= 1.0 - m;
+        float bk = smoothstep(0.6, 0.95, sin(1.5 * t + 1.2 * h1)) * exp(-length(d + vec2(0.0, 0.034 * S)) / (0.0035 + 0.012 * S)); g += 0.8 * bk; a = max(a, bk); hot = max(hot, 0.4 * bk * bk);
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* A row of pendulums. Each one is a little slower than the one before it, so
+ * the row makes waves, falls apart and comes together again. */
+export const PENDULUM_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float N = kp[0], span = min(0.86 * wd, 1.65) * kp[1], x0 = 0.5 * wd - 0.5 * span, top = 0.10, T = 6.28318 * t / 60.0 * kp[3], R = 0.018 * kp[2];
+    float bg_ = exp(-length((q - vec2(0.5 * wd, 0.55)) * vec2(0.8, 1.3)) * 1.7); g = 0.03 + 0.13 * bg_; a = 0.35 * bg_; ink = 0.30 * (1.0 - bg_); hot = 0.0;
+    for (int i = 0; i < 24; i++) {
+        float fi = float(i); if (fi >= N) break;
+        float f = fi / max(N - 1.0, 1.0), L = mix(0.74, 0.34, f), w = (12.0 + fi), th = kp[4] * 0.62; vec2 pv = vec2(x0 + span * f, top);
+        // The trail: where the ball was a moment ago.
+        for (int k = 4; k >= 0; k--) {
+            float fk = float(k), an = th * cos((T - 0.0042 * fk * kp[5] * 3.0) * w); vec2 c = pv + L * vec2(sin(an), cos(an)), e = q - c; float l = length(e), al = k == 0 ? 1.0 : 0.20 * (1.0 - fk / 5.0) * step(0.01, kp[5]), b = 1.0 - smoothstep(R - u, R + u, l);
+            if (k == 0) { vec2 v = c - pv; float s = clamp(dot(q - pv, v) / dot(v, v), 0.0, 1.0), sl = length(q - pv - v * s); g += 0.30 * (1.0 - smoothstep(0.4 * u, 1.4 * u, sl)) * (0.6 + 0.4 * s); }
+            float gl = k == 0 ? 0.35 * exp(-max(l - R, 0.0) * 34.0) : 0.0, sh = 0.30 + 0.60 * sqrt(max(1.0 - l * l / (R * R), 0.0)), sp = exp(-dot(e / R + 0.35, e / R + 0.35) * 7.0), cy = 0.35 + 0.65 * smoothstep(-1.0, 1.0, sin(an) / max(sin(th), 0.01));
+            g += gl; a = max(a, gl * 1.6); g = mix(g, sh, b * al); a = mix(a, cy, b * al); hot = mix(hot, 0.8 * sp, b * al); ink *= 1.0 - b * al;
+        }
+    }
+    float bar = smoothstep(0.004 + u, 0.004, abs(q.y - top)) * smoothstep(0.03 + u, 0.03, max(x0 - q.x, q.x - x0 - span)); g = mix(g, 0.42, bar); a *= 1.0 - bar; hot *= 1.0 - bar;
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Points with lines between them, like the graph of your notes. */
+export const NETWORK_FIELD = `
+vec2 nodeAt(vec2 id, float L) { vec2 m = mod(id, 251.0); return id + 0.5 + 0.36 * vec2(sin(0.23 * t * kp[4] * (0.5 + h3(m + 1.1 + L)) + 40.0 * h3(m + 2.7 + L)), cos(0.21 * t * kp[4] * (0.5 + h3(m + 5.3 + L)) + 40.0 * h3(m + 7.9 + L))); }
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = rp / ref.y; float hz = fbv(q * 1.3 + 0.008 * t); g = 0.03 + 0.09 * hz; a = 0.3 * hz; ink = 0.30 * (1.0 - hz); hot = 0.0;
+    for (int Z = 0; Z < 2; Z++) {
+        float L = float(Z) * 31.0, n = kp[0] * (Z == 0 ? 1.45 : 0.85), u = n / ref.y, al = Z == 0 ? 0.40 : 1.0; vec2 s = q * n + vec2(0.010 * t * kp[4] * (Z == 0 ? 0.6 : 1.0) + 3.7 * L, 5.0 + L), c = floor(s); vec2 P[9];
+        for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) P[j * 3 + i] = nodeAt(c + vec2(float(i) - 1.0, float(j) - 1.0), L);
+        for (int k = 0; k < 13; k++) {
+            // The middle point to the eight others, then the four that cross a corner.
+            vec2 A = P[4], B; if (k == 0) B = P[0]; else if (k == 1) B = P[1]; else if (k == 2) B = P[2]; else if (k == 3) B = P[3]; else if (k == 4) continue; else if (k == 5) B = P[5]; else if (k == 6) B = P[6]; else if (k == 7) B = P[7]; else if (k == 8) B = P[8];
+            else if (k == 9) { A = P[1]; B = P[3]; } else if (k == 10) { A = P[1]; B = P[5]; } else if (k == 11) { A = P[7]; B = P[3]; } else { A = P[7]; B = P[5]; }
+            if (A.x + 0.37 * A.y > B.x + 0.37 * B.y) { vec2 w = A; A = B; B = w; }   // the same way from both sides
+            vec2 v = B - A; float len = length(v), on = 1.0 - smoothstep(0.55 + 0.75 * kp[2], 0.75 + 0.95 * kp[2], len); if (on <= 0.0) continue;
+            float m = clamp(dot(s - A, v) / dot(v, v), 0.0, 1.0), d = length(s - A - v * m), ln_ = 1.0 - smoothstep(0.35 * u, 0.35 * u + 1.2 * u, d), hh = h3(mod(floor(A) + floor(B), 251.0) + 0.7);
+            // A small light that runs along some of the lines.
+            float ru = fract(0.16 * t * kp[4] + 9.0 * hh), sg = Z == 0 ? 0.0 : kp[3] * step(hh, 0.45) * exp(-pow((m - ru) * len / 0.07, 2.0)) * exp(-d * d / (0.0009 + 3.0 * u * u)) * smoothstep(0.0, 0.1, ru) * smoothstep(1.0, 0.9, ru);
+            g += al * (0.34 * on * ln_ + 0.8 * sg * on); a = max(a, al * on * max(0.65 * ln_, sg)); hot = max(hot, al * 0.6 * sg * on);
+        }
+        for (int k = 0; k < 9; k++) {
+            float h = h3(mod(floor(P[k]), 251.0) + 11.3 + L), R = kp[1] * (h > 0.86 ? 0.088 : 0.026 + 0.034 * h), l = length(s - P[k]), b = 1.0 - smoothstep(R - u, R + u, l), gl = exp(-max(l - R, 0.0) / (0.6 * R + 0.02)) * 0.42;
+            g += al * gl * (1.0 - b); a = max(a, al * gl * 1.3); g = mix(g, 0.62 + 0.30 * h, b * al); a = mix(a, h > 0.45 ? 0.95 : 0.15, b * al); hot = mix(hot, 0.30 + 0.35 * smoothstep(R, 0.0, l), b * al); ink *= 1.0 - max(b, gl) * al;
+        }
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Two strands that wind round each other. */
+export const HELIX_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 w = rp / ref.y; float hz = fbv(w * 1.5 + 0.012 * t); g = 0.03 + 0.10 * hz; a = 0.35 * hz; ink = 0.30 * (1.0 - hz); hot = 0.0;
+    for (int Z = 0; Z < 2; Z++) {
+        if (Z == 0 && kp[6] < 0.01) continue;
+        float nr = float(Z), sc = Z == 0 ? 0.42 : 1.0, al = Z == 0 ? 0.45 * kp[6] : 1.0; vec2 q = obj(rp, kp[0], kp[1], kp[2]); if (Z == 0) q = rot(0.35) * q + vec2(0.0, 0.42);
+        float R = 0.135 * kp[3] * sc, u = 1.0 / unit(), sf = Z == 0 ? 0.012 : u, k = 6.28318 / (0.62 * kp[3] * sc) * kp[4], T = 0.35 * t * kp[5] + 2.0 * (1.0 - nr), st = 0.60 / (k * 1.0), id = floor(q.x / st + 0.5);
+        if (abs(q.y) > R * 1.4 + 0.02) continue;
+        // The steps between the strands, two colours each.
+        for (int i = -1; i <= 1; i++) {
+            float x = (id + float(i)) * st, ph = x * k + T, yy = R * sin(ph), dp = cos(ph), rw = 0.0085 * kp[3] * sc * (1.0 + 0.0 * dp), in_r = smoothstep(rw + sf, rw - sf, abs(q.x - x)) * smoothstep(abs(yy) + sf, abs(yy) - sf, abs(q.y)), half_ = step(0.0, q.y * yy), z = 0.5 + 0.5 * dp * (half_ * 2.0 - 1.0);
+            float tone = 0.20 + 0.38 * z; g = mix(g, tone * (0.75 + 0.25 * sqrt(max(1.0 - pow((q.x - x) / rw, 2.0), 0.0))), in_r * al); a = mix(a, half_ * 0.85, in_r * al); ink *= 1.0 - in_r * al;
+        }
+        // The strand behind comes first, then the one in front.
+        float ph = q.x * k + T, f0 = cos(ph) > 0.0 ? -1.0 : 1.0;
+        for (int i = 0; i < 2; i++) {
+            float s = i == 0 ? f0 : -f0, yy = s * R * sin(ph), dp = s * cos(ph), d = abs(q.y - yy) / sqrt(1.0 + pow(R * k * cos(ph), 2.0)), rw = 0.021 * kp[3] * sc * (1.0 + 0.28 * dp), in_s = smoothstep(rw + sf, rw - sf, d), rn = sqrt(max(1.0 - d * d / (rw * rw), 0.0)), z = 0.5 + 0.5 * dp;
+            float sp = pow(rn, 9.0) * z; g = mix(g, (0.20 + 0.60 * z) * (0.35 + 0.65 * rn), in_s * al); a = mix(a, s > 0.0 ? 0.95 : 0.25, in_s * al); hot = mix(hot, 0.45 * sp, in_s * al); ink = mix(ink, 0.35 * (1.0 - rn) * (1.0 - z), in_s * al);
+            float gl = exp(-max(d - rw, 0.0) * 40.0 / sc) * 0.18 * z * (1.0 - in_s); g += gl * al; a = max(a, gl * 2.0 * al);
+        }
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

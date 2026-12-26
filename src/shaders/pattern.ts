@@ -329,3 +329,36 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     ink = 0.30 * (1.0 - clamp(g, 0.0, 1.0));
 }
 `;
+
+/* ---- Added in version 1.2.0 ---- */
+/* Fine lines that make a rosette, as on a banknote. */
+export const GUILLOCHE_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], 0.0) / max(kp[2], 0.05); float r = length(q), an = atan(q.y, q.x), u = 1.0 / (unit() * max(kp[2], 0.05)), T = 0.06 * t * kp[7], n = floor(kp[4] + 0.5), w = 0.55 * u * max(1.0, ref.y / 1000.0);
+    float hz = exp(-r * 1.8); g = 0.03 + 0.10 * hz; a = 0.4 * hz; ink = 0.30 * (1.0 - hz); hot = 0.0; float s = 0.0, c = 0.0, h = 0.0;
+    if (r < 1.02) for (int i = 0; i < 40; i++) {
+        float fi = float(i); if (fi >= kp[3]) break;
+        float ph = 6.28318 * fi / kp[3], m1 = 0.20 * kp[5], a1 = n * an + ph + T * 3.0, r1 = 0.68 + m1 * sin(a1), d1 = abs(r - r1) / sqrt(1.0 + pow(m1 * n * cos(a1) / max(r, 0.05), 2.0));
+        float n2 = n + 4.0, m2 = 0.135 * kp[5], a2 = -n2 * an + ph - T * 4.0, r2 = 0.30 + m2 * sin(a2), d2 = abs(r - r2) / sqrt(1.0 + pow(m2 * n2 * cos(a2) / max(r, 0.05), 2.0));
+        float l1 = 1.0 - smoothstep(w, w + 1.3 * u, d1), l2 = mod(fi, 3.0) > 0.5 ? 0.0 : 1.0 - smoothstep(w, w + 1.3 * u, d2), wave_ = 0.5 + 0.5 * sin(ph + 2.0 * an + 5.0 * T); s += l1 * (0.35 + 0.65 * wave_) + 0.9 * l2; c = max(c, max(l1 * wave_, 0.75 * l2)); h = max(h, l1 * smoothstep(0.85, 1.0, wave_));
+    }
+    g += 0.62 * (1.0 - exp(-1.1 * s * kp[6])); a = max(a, c); hot = 0.45 * h; ink *= 1.0 - clamp(s, 0.0, 1.0);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Tiles with two quarter circles each. Together they make endless paths. */
+export const PATHS_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float n = kp[0], u = n / ref.y, T = t * kp[4]; vec2 q = rot(radians(kp[5])) * (rp - 0.5 * ref) / ref.y * n + vec2(40.0) + 0.02 * T * vec2(1.0, 0.6), c = floor(q), f = fract(q), id = mod(c, 250.0);
+    float flip = step(0.5, h3(id + 0.4)), par = mod(id.x + id.y, 2.0); if (flip > 0.5) f.x = 1.0 - f.x;
+    float l1 = length(f), l2 = length(1.0 - f), near_ = step(l1, l2), d = near_ > 0.5 ? l1 - 0.5 : l2 - 0.5; vec2 e = near_ > 0.5 ? f : 1.0 - f; float s = atan(e.y, e.x) / 1.570796, dr = abs(par - flip) * 2.0 - 1.0; if (dr < 0.0) s = 1.0 - s;
+    float W = 0.5 * kp[1] * 0.62, x = d / W, in_p = smoothstep(W + u, W - u, abs(d)), rn = sqrt(max(1.0 - x * x, 0.0));
+    // Both sides of a path stay the same side from tile to tile.
+    float big = fbv(rp / ref.y * 1.3 + 0.015 * T), lines = kp[2] < 0.5 ? 1.0 : 0.55 + 0.45 * smoothstep(0.12, 0.30, abs(fract((x * 0.5 + 0.5) * (kp[2] + 1.0)) - 0.5) / 1.0);
+    float pl = kp[3] * exp(-pow((fract(s - 0.30 * T) - 0.5) / 0.16, 2.0)) * smoothstep(0.35, 0.75, big) * exp(-x * x * 3.0);
+    float sh = exp(-max(abs(d) - W, 0.0) / 0.07); g = 0.05 + 0.05 * big; a = 0.15 * big; ink = 0.35 + 0.45 * sh;
+    float br = (0.14 + 0.46 * rn) * lines * (0.45 + 0.95 * big); g = mix(g, br + 0.6 * pl, in_p); a = mix(a, clamp(0.25 + 1.0 * big * rn + pl, 0.0, 1.0), in_p); hot = in_p * (0.30 * pow(rn, 14.0) * big + 0.55 * pl); ink = mix(ink, 0.25 * (1.0 - rn), in_p);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;

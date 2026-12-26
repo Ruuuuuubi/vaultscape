@@ -68,6 +68,9 @@ type KeysOf<T> = { [K in keyof VaultscapeSettings]: VaultscapeSettings[K] extend
 export type NumberKey = KeysOf<number>;
 export type ToggleKey = KeysOf<boolean>;
 
+/* The style that a new user sees first. */
+const FIRST_STYLE = "hole";
+
 /* The longest time of "Pause when you are away", in minutes. */
 export const MAX_IDLE = 5;
 
@@ -143,6 +146,8 @@ const STYLE_DEFAULTS: Record<string, Partial<StyleValues>> = {
     quasi: { ...NEW_LOOK, bgPeak: 45 }, retro: { ...NEW_LOOK, bgPeak: 35 },
     meteors: { ...NEW_LOOK, bgPeak: 45 }, clouds: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 }, fireflies: { ...NEW_LOOK, bgPeak: 30 }, petals: { ...NEW_LOOK, bgPeak: 40 }, city: { ...NEW_LOOK, bgPeak: 40 },
     circuit: { ...NEW_LOOK, bgPeak: 45 }, radar: { ...NEW_LOOK, bgPeak: 40 }, sound: { ...NEW_LOOK, bgPeak: 35 }, silk: { ...NEW_LOOK, bgPeak: 50 }, mosaic: { ...NEW_LOOK, bgPeak: 45 }, bokeh: { ...NEW_LOOK, bgPeak: 40 }, dotwave: { ...NEW_LOOK, bgPeak: 45 },
+    wormhole: { ...NEW_LOOK, bgPeak: 50 }, gwaves: { ...NEW_LOOK, bgPeak: 45 }, lighthouse: { ...NEW_LOOK, bgPeak: 45 }, koi: { ...NEW_LOOK, bgPeak: 45 }, balloons: { ...NEW_LOOK, bgPeak: 45 }, lanterns: { ...NEW_LOOK, bgPeak: 40 }, bubbles: { ...NEW_LOOK, bgPeak: 45 },
+    bridge: { ...NEW_LOOK, bgPeak: 45 }, turbines: { ...NEW_LOOK, bgPeak: 45 }, pendulum: { ...NEW_LOOK, bgPeak: 45 }, network: { ...NEW_LOOK, bgPeak: 45 }, helix: { ...NEW_LOOK, bgPeak: 45 }, guilloche: { ...NEW_LOOK, bgPeak: 45 }, paths: { ...NEW_LOOK, bgPeak: 50 },
 };
 
 /* All values that the style keeps, at their defaults. */
@@ -193,6 +198,8 @@ export function renameStyle(s: VaultscapeSettings, from: string, to: string): bo
 export function readSettings(data: unknown): VaultscapeSettings {
     const saved = (data ?? {}) as Partial<VaultscapeSettings>;
     const s: VaultscapeSettings = { ...DEFAULTS, ...saved, bgSaved: { ...saved.bgSaved }, bgParams: { ...saved.bgParams }, bgLooks: { ...saved.bgLooks } };
+    // A new user starts with this style.
+    if (!data) Object.assign(s, styleDefaults(FIRST_STYLE), { bgStyle: FIRST_STYLE });
     // Up to version 1.0.1 this went to 60 minutes.
     s.bgIdle = Math.min(MAX_IDLE, Math.max(0, Math.round(Number(s.bgIdle) || 0)));
     // A style that this version does not have.

@@ -17,7 +17,9 @@ export default class VaultscapePlugin extends Plugin {
     async onload(): Promise<void> {
         this.settings = readSettings(await this.loadData());
         this.background = new Background(this);
-        this.addSettingTab(new VaultscapeSettingTab(this.app, this));
+        const tab = new VaultscapeSettingTab(this.app, this);
+        this.addSettingTab(tab);
+        this.addCommand({ id: "random-style", name: "Change to a random style", callback: () => tab.random() });
         this.register(() => { this.unloaded = true; this.background.stop(); this.background.dropMedia(); });
         // When Obsidian starts, it loads the plugins before the layout. Until
         // the layout is ready, workspace.rootSplit is null.

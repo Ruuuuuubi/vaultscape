@@ -1,9 +1,9 @@
 {
 	"id": "vaultscape",
 	"name": "Vaultscape",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"minAppVersion": "1.8.7",
-	"description": "Set a scene behind your notes: 63 moving styles such as a black hole, a fjord or a town at night, or your own pictures and videos, all with their own sliders.",
+	"description": "Set a scene behind your notes: 77 moving styles such as a black hole, a fjord or a town at night, or your own pictures and videos, all with their own sliders.",
 	"author": "Ruuuuuubi",
 	"authorUrl": "https://github.com/Ruuuuuubi",
 	"isDesktopOnly": false

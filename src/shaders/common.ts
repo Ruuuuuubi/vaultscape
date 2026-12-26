@@ -169,6 +169,13 @@ float sky(vec2 q, float u, float amt) {
     }
     return s;
 }
+// As fbm(), with a random number that stays good for large numbers.
+float fbv(vec2 p) {
+    float h = 0.0, a = 0.5;
+    mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+    for (int i = 0; i < 4; i++) { h += a * vn(p); p = m * p; a *= 0.5; }
+    return h / 0.9375;
+}
 // A thin line where d (in canvas pixels) is 0, w pixels wide.
 float ln(float d, float w) { return 1.0 - smoothstep(0.5 * w, 0.5 * w + 1.0, abs(d)); }
 float lw() { return dith > 0.5 ? 1.6 : max(1.0, ref.y / 900.0); }

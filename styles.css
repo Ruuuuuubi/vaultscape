@@ -109,6 +109,12 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-tab button.vaultscape-chip.is-active { border-color: var(--interactive-accent); color: var(--text-normal); }
 .vaultscape-tab button.vaultscape-chip:active { transform: scale(0.97); }
 
+.vaultscape-tab button.vaultscape-chip.has-icon { display: inline-flex; align-items: center; gap: 5px; border-style: dashed; }
+.vaultscape-chip.has-icon svg { width: 12px; height: 12px; }
+/* A thin line between the ready-made looks and the sliders. */
+.vaultscape-tab .vaultscape-looks { margin-bottom: 8px; padding-bottom: 10px; border-bottom: var(--vaultscape-edge); }
+.vaultscape-tab .vaultscape-note.vaultscape-welcome { margin: 8px 0 4px; color: var(--text-normal); }
+.vaultscape-tab button.vaultscape-theme::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--interactive-accent); }
 .vaultscape-tab button.vaultscape-add { border-style: dashed; }
 .vaultscape-tab button.vaultscape-own { margin-right: -4px; }
 .vaultscape-tab button.vaultscape-x { width: 20px; height: 22px; padding: 3px; background: transparent; box-shadow: none; color: var(--text-faint); }
@@ -177,16 +183,28 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-tab .setting-item.vaultscape-head-all { margin-top: 10px; padding-top: 10px; border-top: var(--vaultscape-edge); border-radius: 0; }
 .vaultscape-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 28px; }
 
+/* All rows of one column share their widths. The longest name sets the first
+   width, so a name stays on one line and the sliders start at one line. */
+.vaultscape-rows {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(70px, 1fr) 36px 18px;
+  align-content: start;
+  column-gap: 6px;
+}
+.vaultscape-rows > * { grid-column: 1 / -1; min-width: 0; }
 .vaultscape-row {
   display: grid;
-  grid-template-columns: minmax(118px, 1fr) minmax(64px, 42%) 36px 18px;
+  grid-template-columns: minmax(118px, 1fr) minmax(64px, 42%) 36px 18px;   /* for an old Obsidian installer */
+  grid-template-columns: subgrid;
   align-items: center;
   gap: 0 6px;
   min-height: 28px;
   padding: 1px 0 3px;
 }
 .vaultscape-row-desc { grid-column: 1 / -1; margin-top: -1px; }
-.vaultscape-row-name { font-size: var(--font-ui-small); line-height: 1.25; }
+.vaultscape-row-name,
+.vaultscape-tab .vaultscape-rows .setting-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vaultscape-row-name { padding-right: 6px; font-size: var(--font-ui-small); line-height: 1.25; }
 .vaultscape-row-desc,
 .vaultscape-tab .vaultscape-cols .setting-item-description { padding: 0; font-size: 11.5px; line-height: 1.25; color: var(--text-faint); }
 .vaultscape-tab .vaultscape-row input.slider { width: 100%; margin: 0; }
@@ -206,10 +224,10 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-tab button.vaultscape-reset { width: 20px; height: 22px; padding: 3px; background: transparent; box-shadow: none; color: var(--text-faint); }
 .vaultscape-tab button.vaultscape-reset.is-off { visibility: hidden; }
 
-.vaultscape-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; }
+.vaultscape-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 28px; }
 .vaultscape-tab button.vaultscape-swatch {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border-radius: 50%;
   border: 2px solid var(--background-primary);
@@ -218,7 +236,7 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
   cursor: pointer;
 }
 .vaultscape-tab button.vaultscape-swatch.is-active { box-shadow: 0 0 0 2px var(--text-normal); }
-.vaultscape-own-colour { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: pointer; }
+.vaultscape-own-colour { display: inline-flex; align-items: center; cursor: pointer; }
 .vaultscape-own-colour.is-active { color: var(--text-normal); }
 .vaultscape-tab input.vaultscape-swatch-free { width: 20px; height: 20px; padding: 0; border: 1px dashed var(--text-faint); border-radius: 50%; background: transparent; cursor: pointer; appearance: none; }
 .vaultscape-tab input.vaultscape-swatch-free::-webkit-color-swatch-wrapper { padding: 3px; }
@@ -247,7 +265,8 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .is-phone .vaultscape-tab button.vaultscape-again { width: 44px; height: 44px; }
 .is-phone .vaultscape-tab .vaultscape-folder input[type="text"] { height: 44px; }
 .is-phone .vaultscape-tab .vaultscape-cols .setting-item { min-height: 44px; }
-.is-phone .vaultscape-row { min-height: 44px; grid-template-columns: minmax(0, 1fr) 40% 48px 32px; }
+.is-phone .vaultscape-rows { grid-template-columns: minmax(0, max-content) minmax(90px, 1fr) 48px 32px; }
+.is-phone .vaultscape-row { min-height: 44px; }
 .is-phone .vaultscape-tab button.vaultscape-swatch, .is-phone .vaultscape-tab input.vaultscape-swatch-free { width: 40px; height: 40px; }
 .is-phone .vaultscape-tab button.vaultscape-x { width: 36px; height: 44px; }
 .is-phone .vaultscape-tab input.vaultscape-look-name { height: 44px; }
