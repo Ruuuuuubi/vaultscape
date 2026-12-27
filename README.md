@@ -66,7 +66,7 @@ Above the tabs are the two main controls: **Visibility**, and **Overall feel** w
 
 ## The Vaultscape theme
 
-The folder [theme/Vaultscape](theme/Vaultscape) holds a theme that fits the plugin. It is optional. The plugin works with each theme, and the theme works without the plugin.
+The [Vaultscape theme](https://github.com/Ruuuuuubi/vaultscape-theme) fits the plugin. It is optional. The plugin works with each theme, and the theme works without the plugin.
 
 The theme can also move things. The icon bar goes to the bottom or stays at the left, and the buttons of the side panels can go to the bottom too. More switches make the properties smaller, hide a double title, or show the size of a panel while you change it. These switches are off at first.
 
@@ -109,6 +109,13 @@ By hand:
 1. Download `main.js`, `manifest.json` and `styles.css` from the latest release.
 2. Put them in the folder `.obsidian/plugins/vaultscape` of your vault.
 3. Start Obsidian again, and switch on **Vaultscape** in **Settings > Community plugins**.
+
+**The theme** is a separate download:
+
+1. Open the [page of the theme](https://github.com/Ruuuuuubi/vaultscape-theme). Select **Code > Download ZIP**, and extract the file.
+2. In Obsidian, open **Settings > Appearance**. Select the folder icon next to **Themes**. The themes folder of your vault opens.
+3. Make a folder with the name `Vaultscape` there. Copy `theme.css` and `manifest.json` into it.
+4. Restart Obsidian, and choose **Vaultscape** under **Settings > Appearance > Themes**.
 
 ## Limits
 
