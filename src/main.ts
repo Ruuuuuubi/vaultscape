@@ -182,7 +182,14 @@ export default class VaultscapePlugin extends Plugin {
     syncThemeStudio(): void {
         const rootDoc = this.app.workspace.rootSplit?.doc;
         if (rootDoc) this.studioDocs.add(rootDoc);
-        for (const doc of this.studioDocs) applyThemeStudio(doc, this.settings.bgTheme);
+        const { bgTheme } = this.settings;
+        let removed = false;
+        for (const doc of this.studioDocs) {
+            if (bgTheme.enabled) applyThemeStudio(doc, bgTheme);
+            else if (clearThemeStudio(doc)) removed = true;
+        }
+        // The Style Settings plugin then sets its own choices again.
+        if (removed) this.app.workspace.trigger("parse-style-settings");
         if (this.background.gl || this.background.root) this.background.readColours();
     }
 

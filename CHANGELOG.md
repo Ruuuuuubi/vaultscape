@@ -1,5 +1,10 @@
 # Change log
 
+## 2.0.1
+
+- The choices of the Style Settings plugin for the Vaultscape theme stay now while the plugin is on. Before, the plugin removed them.
+- GitHub builds the release files now, with a proof of the source code (attestation).
+
 ## 2.0.0
 
 - 46 new styles, in seven clearer groups. Some of them: Snowy cabin, Night train, Whales, Waterfall, Cherry blossom, Fireplace, Zen garden, Island peaks and Ink mountains. There are now 123.

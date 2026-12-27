@@ -270,13 +270,21 @@ export function buildStandaloneSnippet(cfg: ThemeStudioConfig, configDir = "your
     return lines.join("\n");
 }
 
+/* Documents that carry the choices of the Theme tab. The Style Settings plugin
+ * uses the same class names, so without a mark here its choices stay. */
+const applied = new WeakSet<Document>();
+
 /* Applies or cleanly removes Theme Studio live custom properties & classes on an
  * Obsidian document. Never injects a `<style>` element. */
 export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
     const body = doc.body;
+    if (!cfg.enabled) {
+        clearThemeStudio(doc);
+        return;
+    }
     body.classList.remove(...MANAGED_CLASSES);
     for (const prop of MANAGED_PROPS) body.style.removeProperty(prop);
-    if (!cfg.enabled) return;
+    applied.add(doc);
 
     const hasTheme = detectVaultscapeTheme(doc);
     const isLight = body.classList.contains("theme-light");
@@ -349,9 +357,12 @@ export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
     body.setCssProps(props);
 }
 
-export function clearThemeStudio(doc: Document): void {
+/* Returns true if there was something to remove. */
+export function clearThemeStudio(doc: Document): boolean {
+    if (!applied.delete(doc)) return false;
     doc.body.classList.remove(...MANAGED_CLASSES);
     for (const prop of MANAGED_PROPS) doc.body.style.removeProperty(prop);
+    return true;
 }
 
 export function readThemeStudio(raw: unknown): ThemeStudioConfig {
