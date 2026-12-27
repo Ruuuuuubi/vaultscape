@@ -1,5 +1,19 @@
 # Change log
 
+## 2.0.0
+
+- 46 new styles, in seven clearer groups. Some of them: Snowy cabin, Night train, Whales, Waterfall, Cherry blossom, Fireplace, Zen garden, Island peaks and Ink mountains. There are now 123.
+- Better drawings of older styles: Moon, Ringed planet, Solar system, Buckling plate, Aurora, Star field, Sun, Ring nebula and Gravity waves.
+- New settings page with six tabs: Style, Power, Reading, Effects, Automatic and Theme. It has a search, and favourites.
+- "Overall feel" replaces the quick choice. It has five steps, and it stays when you change the style.
+- Weather on top of each style: rain, snow, fireflies, stars, sunbeams or mist.
+- A second style in the same picture, a second colour, film grain, and a picture that follows the mouse.
+- The real sun and moon of a place, calculated on your device.
+- A style for a folder, a tag, one note or a part of the day.
+- Save the background as a picture or a short video, and share a look as text.
+- A focus timer with a line at the top of the notes.
+- The Vaultscape theme, optional, in the folder `theme`. It can move the icon bar and the buttons of the side panels, and it has switches for small properties, one title in a note and more.
+
 ## 1.2.0
 
 - 14 new styles: Wormhole, Gravity waves, Lighthouse, Koi pond, Hot-air balloons, Paper lanterns, Soap bubbles, Bridge, Wind turbines, Pendulum wave, Linked notes, Double helix, Line rosette and Endless paths. There are now 77.

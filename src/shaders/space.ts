@@ -123,43 +123,48 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 /* Ringed planet: a ball with cloud bands, rings with a gap, the shadow of
  * the ball on the rings and the shadow of the rings on the ball. */
 export const PLANET_FIELD = `
-float ringD(float r) {
-    float x = (r - 1.32) / max(kp[5], 0.01);
+// How much of the light the rings stop, from the inner edge (0) to the outer edge (1).
+float ringD(float r, float fine) {
+    float x = (r - 1.24) / (1.09 * max(kp[5], 0.01));
     if (x < 0.0 || x > 1.0 || kp[5] < 0.02) return 0.0;
-    float d = 0.30 + 0.70 * smoothstep(0.22, 0.34, x);
-    d *= 0.55 + 0.35 * noise(vec2(x * 22.0, 3.0)) + 0.35 * noise(vec2(x * 8.0, 9.0));
-    d *= 1.0 - 0.95 * smoothstep(0.022, 0.012, abs(x - 0.70));            // the wide gap
-    d *= 1.0 - 0.70 * smoothstep(0.016, 0.006, abs(x - 0.915));
-    return d * smoothstep(0.0, 0.03, x) * smoothstep(1.0, 0.985, x);
+    float d = 0.16 * smoothstep(0.0, 0.05, x) + 0.74 * smoothstep(0.24, 0.29, x);                // a thin inner ring, then the bright one
+    d = mix(d, 0.60, smoothstep(0.700, 0.704, x));                                              // the outer ring
+    d *= 0.80 + 0.36 * (vn(vec2(x * 14.0, 3.0)) - 0.5) + fine * (0.44 * (vn(vec2(x * 70.0, 9.0)) - 0.5) + 0.30 * (vn(vec2(x * 190.0, 5.0)) - 0.5));
+    d *= 1.0 - 0.97 * smoothstep(0.660, 0.668, x) * smoothstep(0.704, 0.698, x);                 // the wide gap
+    d *= 1.0 - 0.75 * smoothstep(0.007, 0.002, abs(x - 0.905));
+    return clamp(d, 0.0, 1.0) * smoothstep(1.0, 0.985, x);
 }
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     vec2 q0 = obj(rp, kp[0], kp[1], 0.0), q = rot(-radians(kp[4])) * q0 / kp[2];
     float u = 1.0 / (kp[2] * unit()), T = radians(max(kp[3], 1.5)), la = radians(kp[6] + kp[4]);
-    vec3 n = vec3(0.0, cos(T), sin(T)), L = normalize(vec3(sin(la), cos(la), 0.62));
-    float r = length(q), ball = 1.0 - smoothstep(1.0 - u, 1.0 + u, r), body = 0.0;
-    float z = sqrt(max(1.0 - r * r, 0.0));
-    vec3 P = vec3(q, z);
-    float band = 0.0;
+    // The planet is a little flat at the poles.
+    vec3 n = vec3(0.0, cos(T), sin(T)), L = normalize(vec3(sin(la), 0.75 * cos(la), 0.72)); vec2 qf = q * vec2(1.0, 1.0 + 0.085 * cos(T));
+    float r = length(qf), ball = 1.0 - smoothstep(1.0 - u, 1.0 + u, r), body = 0.0, band = 0.0, z = sqrt(max(1.0 - r * r, 0.0));
+    vec3 P = vec3(qf, z);
     if (ball > 0.0) {
         float lat = dot(P, n), lon = atan(P.x, dot(P, vec3(0.0, -sin(T), cos(T)))) + 0.03 * t;
-        float wob = 0.05 * (fbm(vec2(lon * 3.0, lat * 9.0)) - 0.5) * kp[7];
-        band = noise(vec2((lat + wob) * 9.0, 2.0)) * 0.6 + noise(vec2((lat + wob) * 23.0, 7.0)) * 0.4;
-        float lam = clamp(dot(P, L), 0.0, 1.0);
-        float s = -dot(n, P) / dot(n, L);     // the way to the ring plane, towards the light
-        if (s > 0.0) lam *= 1.0 - 0.80 * ringD(length(P + L * s));
-        body = pow(lam, 0.8) * mix(0.75, 0.45 + 0.75 * band, kp[7]);
-        body += 0.10 * pow(1.0 - z, 3.0) * smoothstep(-0.3, 0.6, dot(P, L));
+        // Soft belts, each a little different. The wind bends their edges.
+        vec2 cs = vec2(cos(lon), sin(lon)) * sqrt(max(1.0 - lat * lat, 0.0));
+        float wob = 0.030 * (fbv(cs * 3.2 + vec2(lat * 13.0, 2.0)) - 0.5) + 0.012 * (fbv(cs * 9.0 + lat * 40.0) - 0.5), y = lat + wob * kp[7];
+        band = 0.50 * vn(vec2(y * 5.5 + 3.0, 2.0)) + 0.32 * vn(vec2(y * 13.0, 7.0)) + 0.18 * vn(vec2(y * 34.0, 4.0));
+        band = smoothstep(0.22, 0.78, band); float mu = dot(P, L), lam = smoothstep(-0.10, 1.0, mu) * (0.55 + 0.45 * max(mu, 0.0));
+        float s = -dot(n, P) / dot(n, L), sh = 0.0;                       // the way to the ring plane, towards the light
+        if (s > 0.0) sh = ringD(length(P + L * s), 0.4) * smoothstep(0.0, 0.03, s);
+        lam *= 1.0 - 0.86 * sh;
+        float pole = smoothstep(0.72, 0.98, abs(lat));
+        body = 1.10 * lam * mix(0.70, 0.46 + 0.42 * band - 0.14 * pole, kp[7]) * (0.62 + 0.38 * pow(z, 0.45));
+        body += 0.10 * pow(1.0 - z, 4.0) * smoothstep(-0.1, 0.6, mu);
     }
-    float zr = -q.y * cos(T) / sin(T);
-    vec3 Q = vec3(q, zr);
-    float rd = ringD(length(Q)), along = dot(Q, L), sh = 1.0;
-    if (along < 0.0) sh = mix(0.16, 1.0, smoothstep(0.90, 1.10, length(Q - L * along)));
-    float front = max(1.0 - ball, step(z, zr)), rc = clamp(rd * 1.25, 0.0, 1.0) * front;
-    float lit = mix(body * ball, 0.80 * rd * sh, rc);
+    float zr = -q.y * cos(T) / sin(T); vec3 Q = vec3(q, zr); float R = length(Q);
+    // Very narrow rings blend together where a pixel covers more than one.
+    float pr = u * length(vec2(Q.x, Q.y / max(sin(T) * sin(T), 0.002))) / max(R, 0.01), rd = ringD(R, smoothstep(0.03, 0.006, pr)), along = dot(Q, L), sh2 = 1.0;
+    if (along < 0.0) sh2 = mix(0.05, 1.0, smoothstep(0.93, 1.05, length(Q - L * along)));
+    float front = max(1.0 - ball, step(z, zr)), rc = clamp(1.08 * rd, 0.0, 0.96) * front, tint = vn(vec2(R * 9.0, 1.0));
+    float ringL = (0.30 + 0.52 * rd) * sh2, lit = mix(body * ball, ringL, rc);
     g = lit + (1.0 - ball) * (1.0 - rc) * sky(q0 + 5.0, 1.0 / unit(), kp[8]);
-    a = max(smoothstep(peak - 0.35, peak + 0.25, band) * smoothstep(0.0, 0.35, body) * ball * (1.0 - rc), rc * sh * smoothstep(peak - 0.2, peak + 0.4, rd));
-    hot = 0.55 * smoothstep(0.55, 1.0, lit);
-    ink = max(ball * (1.0 - rc) * (1.0 - smoothstep(0.0, 0.30, body)) * 0.9, rc * (1.0 - sh) * 0.75);
+    a = mix(ball * (0.45 + 0.45 * smoothstep(peak - 0.35, peak + 0.35, 1.0 - band)), (0.40 + 0.40 * tint) * sh2, rc);
+    hot = 0.42 * smoothstep(0.42, 0.90, lit) * (1.0 - 0.35 * rc); wh = 0.85;
+    ink = max(ball * (1.0 - rc) * (1.0 - smoothstep(0.0, 0.22, body)) * 0.85, rc * (1.0 - sh2) * 0.80);
 }
 `;
 
@@ -250,12 +255,13 @@ float layer(vec2 rp, float cs, float sp, float seed, float share, out float acc)
     float h = hash(cell + seed);
     if (h < 1.0 - share) return 0.0;
     vec2 pos = (vec2(hash(cell + seed + 7.1), hash(cell + seed + 3.3)) * 0.8 + 0.1) * cs;
-    float b = pow(hash(cell + seed + 9.9), 3.0);   // most stars faint, few bright
+    float b = pow(hash(cell + seed + 9.9), 4.0);   // most stars faint, few bright
     float d = length(q - cell * cs - pos);
-    float sz = dith > 0.5 ? 1.0 : 2.0;
-    float s = 1.0 - smoothstep(0.4 * sz, (0.8 + 1.6 * b) * sz, d);
+    float sz = dith > 0.5 ? 1.0 : 1.25;
+    float s = 1.0 - smoothstep(0.3 * sz, (0.95 + 1.1 * b) * sz, d);
+    s += 0.30 * b * exp(-d / (2.6 * sz));
     acc = b > peak ? s : 0.0;
-    return s * (0.25 + 0.5 * b) * (0.8 + 0.2 * sin(t * 1.5 + 30.0 * b));
+    return s * (0.34 + 0.76 * b) * (0.8 + 0.2 * sin(t * 1.5 + 30.0 * b));
 }
 float CPX;                                   // map units per pixel
 // A constellation star of magnitude mag: brighter and larger for a lower
@@ -263,7 +269,7 @@ float CPX;                                   // map units per pixel
 float cstar(vec2 d, float mag, inout float acc) {
     float b = clamp(1.0 - mag / 4.0, 0.15, 1.0);
     float r = length(d) / CPX;
-    float sz = (dith > 0.5 ? 1.0 : 2.0) * max(ref.y / 1000.0, 1.0) * (0.85 + 0.18 * min(kp[0], 3.0));
+    float sz = (dith > 0.5 ? 1.0 : 1.45) * max(ref.y / 1000.0, 1.0) * (0.85 + 0.18 * min(kp[0], 3.0));
     float core = 1.0 - smoothstep(0.5 * sz, (1.0 + 2.2 * b) * sz, r);
     float glow = b * b * exp(-r / (5.0 * sz)) * 0.5;
     acc = max(acc, b > peak ? core : 0.0);
@@ -379,21 +385,21 @@ float n3(vec3 p) {
                mix(mix(h31(i + e.xxy), h31(i + e.yxy), f.x), mix(h31(i + e.xyy), h31(i + e.yyy), f.x), f.y), f.z);
 }
 float crat(vec3 P) {
-    float h = 0.0, f = 2.1;
+    float h = 0.0, f = 2.6;
     for (int i = 0; i < 6; i++) {
         vec3 q = P * f + 11.3 * float(i) + 40.0, c = floor(q);
         float e = h31(c + 0.5);
-        if (e < kp[4]) {
-            float rd = 0.10 + 0.24 * h31(c + 3.7) * h31(c + 8.1) + 0.05;
+        if (e < kp[4] * (i < 2 ? 0.45 : 1.0)) {
+            float rd = 0.09 + 0.25 * h31(c + 3.7) * h31(c + 8.1);
             vec3 o = (vec3(h31(c + 1.1), h31(c + 2.2), h31(c + 4.4)) - 0.5) * (0.98 - 2.0 * rd) * 0.6;
             float d = length(fract(q) - 0.5 - o) / rd;
-            float bowl = d < 1.0 ? (d * d - 1.0) * 0.55 : 0.0, rim = 0.26 * exp(-pow((d - 1.0) / (d < 1.0 ? 0.20 : 0.42), 2.0));
+            float bowl = d < 1.0 ? (d * d - 1.0) * 0.44 : 0.0, rim = 0.15 * exp(-pow2((d - 1.0) / (d < 1.0 ? 0.16 : 0.50)));
             vec3 ed = 0.5 - abs(fract(q) - 0.5);           // no hard cut at the edge of a cell
-            h += (max(bowl, -0.34) + rim) * rd / f * smoothstep(0.0, 0.10, min(ed.x, min(ed.y, ed.z)));
+            h += (max(bowl, -0.26) + rim + 0.05 * smoothstep(0.22, 0.0, d) * step(0.22, rd)) * rd / f * smoothstep(0.0, 0.10, min(ed.x, min(ed.y, ed.z)));
         }
-        f *= 1.62;
+        f *= 1.70;
     }
-    return h + 0.012 * n3(P * 22.0) + 0.02 * n3(P * 7.0);
+    return h + 0.010 * n3(P * 26.0) + 0.022 * n3(P * 8.0) + 0.0045 * n3(P * 61.0);
 }
 // The real dark seas, each at its own latitude and longitude. The noise
 // bends the edges, or they would be circles.
@@ -401,29 +407,29 @@ float maria(vec3 S) {
     vec3 w = vec3(n3(S * 4.0 + 3.0), n3(S * 4.0 + 17.0), n3(S * 4.0 + 31.0)) - 0.5, w2 = vec3(n3(S * 13.0 + 5.0), n3(S * 13.0 + 23.0), n3(S * 13.0 + 41.0)) - 0.5, w3 = vec3(n3(S * 34.0 + 5.0), n3(S * 34.0 + 23.0), 0.5) - 0.5;
     vec3 W = normalize(S + 0.20 * w + 0.11 * w2 + 0.045 * w3);
     float m = 0.0;
-    m += 1.00 * exp(-pow(max(1.0 - dot(W, vec3(-0.245, 0.545, 0.802)), 0.0) * 18.3, 2.0));
-    m += 1.00 * exp(-pow(max(1.0 - dot(W, vec3(0.275, 0.454, 0.847)), 0.0) * 47.8, 2.0));
-    m += 1.05 * exp(-pow(max(1.0 - dot(W, vec3(0.494, 0.156, 0.855)), 0.0) * 33.8, 2.0));
-    m += 0.90 * exp(-pow(max(1.0 - dot(W, vec3(0.616, 0.017, 0.788)), 0.0) * 107.4, 2.0));
-    m += 1.10 * exp(-pow(max(1.0 - dot(W, vec3(0.820, 0.292, 0.493)), 0.0) * 93.5, 2.0));
-    m += 0.85 * exp(-pow(max(1.0 - dot(W, vec3(0.775, -0.070, 0.628)), 0.0) * 65.1, 2.0));
-    m += 0.80 * exp(-pow(max(1.0 - dot(W, vec3(0.768, -0.225, 0.600)), 0.0) * 145.6, 2.0));
-    m += 0.85 * exp(-pow(max(1.0 - dot(W, vec3(0.554, -0.259, 0.791)), 0.0) * 174.7, 2.0));
-    m += 0.85 * exp(-pow(max(1.0 - dot(W, vec3(-0.243, -0.342, 0.908)), 0.0) * 58.4, 2.0));
-    m += 1.00 * exp(-pow(max(1.0 - dot(W, vec3(-0.575, -0.407, 0.710)), 0.0) * 124.7, 2.0));
-    m += 0.85 * exp(-pow(max(1.0 - dot(W, vec3(-0.385, -0.174, 0.907)), 0.0) * 107.4, 2.0));
-    m += 0.90 * exp(-pow(max(1.0 - dot(W, vec3(-0.769, 0.375, 0.518)), 0.0) * 36.6, 2.0));
-    m += 0.90 * exp(-pow(max(1.0 - dot(W, vec3(-0.762, 0.105, 0.639)), 0.0) * 31.2, 2.0));
-    m += 0.80 * exp(-pow(max(1.0 - dot(W, vec3(-0.646, 0.616, 0.452)), 0.0) * 82.3, 2.0));
-    m += 0.80 * exp(-pow(max(1.0 - dot(W, vec3(-0.703, -0.105, 0.703)), 0.0) * 82.3, 2.0));
-    m += 0.75 * exp(-pow(max(1.0 - dot(W, vec3(-0.496, 0.122, 0.860)), 0.0) * 82.3, 2.0));
-    m += 0.85 * exp(-pow(max(1.0 - dot(W, vec3(0.068, 0.225, 0.972)), 0.0) * 262.1, 2.0));
-    m += 0.60 * exp(-pow(max(1.0 - dot(W, vec3(0.017, 0.035, 0.999)), 0.0) * 327.6, 2.0));
-    m += 0.70 * exp(-pow(max(1.0 - dot(W, vec3(-0.256, 0.839, 0.481)), 0.0) * 211.3, 2.0));
-    m += 0.75 * exp(-pow(max(1.0 - dot(W, vec3(-0.092, 0.848, 0.522)), 0.0) * 211.3, 2.0));
-    m += 0.70 * exp(-pow(max(1.0 - dot(W, vec3(0.076, 0.839, 0.539)), 0.0) * 211.3, 2.0));
-    m += 0.60 * exp(-pow(max(1.0 - dot(W, vec3(0.248, 0.809, 0.533)), 0.0) * 262.1, 2.0));
-    m += 0.90 * exp(-pow(max(1.0 - dot(W, vec3(-0.385, 0.707, 0.593)), 0.0) * 262.1, 2.0));
+    m += 1.00 * exp(-pow2(max(1.0 - dot(W, vec3(-0.245, 0.545, 0.802)), 0.0) * 18.3));
+    m += 1.00 * exp(-pow2(max(1.0 - dot(W, vec3(0.275, 0.454, 0.847)), 0.0) * 47.8));
+    m += 1.05 * exp(-pow2(max(1.0 - dot(W, vec3(0.494, 0.156, 0.855)), 0.0) * 33.8));
+    m += 0.90 * exp(-pow2(max(1.0 - dot(W, vec3(0.616, 0.017, 0.788)), 0.0) * 107.4));
+    m += 1.10 * exp(-pow2(max(1.0 - dot(W, vec3(0.820, 0.292, 0.493)), 0.0) * 93.5));
+    m += 0.85 * exp(-pow2(max(1.0 - dot(W, vec3(0.775, -0.070, 0.628)), 0.0) * 65.1));
+    m += 0.80 * exp(-pow2(max(1.0 - dot(W, vec3(0.768, -0.225, 0.600)), 0.0) * 145.6));
+    m += 0.85 * exp(-pow2(max(1.0 - dot(W, vec3(0.554, -0.259, 0.791)), 0.0) * 174.7));
+    m += 0.85 * exp(-pow2(max(1.0 - dot(W, vec3(-0.243, -0.342, 0.908)), 0.0) * 58.4));
+    m += 1.00 * exp(-pow2(max(1.0 - dot(W, vec3(-0.575, -0.407, 0.710)), 0.0) * 124.7));
+    m += 0.85 * exp(-pow2(max(1.0 - dot(W, vec3(-0.385, -0.174, 0.907)), 0.0) * 107.4));
+    m += 0.90 * exp(-pow2(max(1.0 - dot(W, vec3(-0.769, 0.375, 0.518)), 0.0) * 36.6));
+    m += 0.90 * exp(-pow2(max(1.0 - dot(W, vec3(-0.762, 0.105, 0.639)), 0.0) * 31.2));
+    m += 0.80 * exp(-pow2(max(1.0 - dot(W, vec3(-0.646, 0.616, 0.452)), 0.0) * 82.3));
+    m += 0.80 * exp(-pow2(max(1.0 - dot(W, vec3(-0.703, -0.105, 0.703)), 0.0) * 82.3));
+    m += 0.75 * exp(-pow2(max(1.0 - dot(W, vec3(-0.496, 0.122, 0.860)), 0.0) * 82.3));
+    m += 0.85 * exp(-pow2(max(1.0 - dot(W, vec3(0.068, 0.225, 0.972)), 0.0) * 262.1));
+    m += 0.60 * exp(-pow2(max(1.0 - dot(W, vec3(0.017, 0.035, 0.999)), 0.0) * 327.6));
+    m += 0.70 * exp(-pow2(max(1.0 - dot(W, vec3(-0.256, 0.839, 0.481)), 0.0) * 211.3));
+    m += 0.75 * exp(-pow2(max(1.0 - dot(W, vec3(-0.092, 0.848, 0.522)), 0.0) * 211.3));
+    m += 0.70 * exp(-pow2(max(1.0 - dot(W, vec3(0.076, 0.839, 0.539)), 0.0) * 211.3));
+    m += 0.60 * exp(-pow2(max(1.0 - dot(W, vec3(0.248, 0.809, 0.533)), 0.0) * 262.1));
+    m += 0.90 * exp(-pow2(max(1.0 - dot(W, vec3(-0.385, 0.707, 0.593)), 0.0) * 262.1));
     m += 0.22 * (n3(S * 3.2 + 2.0) - 0.5) + 0.16 * (n3(S * 8.0 + 6.0) - 0.5);
     return smoothstep(0.22, 0.92, m) * (0.80 + 0.40 * n3(S * 5.0 + 9.0));
 }
@@ -455,21 +461,23 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         vec3 Ex = vec3(cl * ex.x + sl * ex.z, ex.y, -sl * ex.x + cl * ex.z), Ey = vec3(cl * ey.x + sl * ey.z, ey.y, -sl * ey.x + cl * ey.z);
         float e = max(0.006, 1.2 * u), h0 = crat(S), hx = crat(S + Ex * e), hy = crat(S + Ey * e);
         // With the sun behind the viewer the craters have no shadows: only light and dark ground.
-        vec3 N = normalize(P - (0.6 + 1.1 * P.z) * (1.0 - 0.80 * flat_) * smoothstep(0.0, 0.30, P.z + 0.3 * (1.0 - flat_)) * ((hx - h0) * ex + (hy - h0) * ey) / e);
+        // Near the shadow line the ground shows its height. In full light it shows only its colour.
+        float term = mix(0.38, 1.25, smoothstep(0.80, 0.10, dot(P, L)));
+        vec3 N = normalize(P - term * (0.6 + 1.1 * P.z) * (1.0 - 0.80 * flat_) * smoothstep(0.0, 0.30, P.z + 0.3 * (1.0 - flat_)) * ((hx - h0) * ex + (hy - h0) * ey) / e);
         float sea = clamp(maria(S), 0.0, 1.0) * kp[5];
         float rough = 0.5 * n3(S * 9.0) + 0.3 * n3(S * 21.0) + 0.2 * n3(S * 46.0);
-        float alb = 0.90 + 0.34 * (rough - 0.5) + 2.2 * h0 * flat_;
-        alb *= 1.0 - 0.56 * sea * (0.92 + 0.35 * (rough - 0.5));
+        float alb = 0.84 + 0.46 * (rough - 0.5) + 2.2 * h0 * flat_;
+        alb *= 1.0 - 0.50 * sea * (0.92 + 0.35 * (rough - 0.5));
         alb += 0.42 * rays(S, vec3(-0.140, -0.682, 0.718), 0.62, 5.0, 3.0) * (1.0 - 0.45 * sea) + 0.40 * rays(S, vec3(-0.337, 0.174, 0.925), 0.17, 4.0, 21.0)
-             + 0.34 * rays(S, vec3(-0.610, 0.139, 0.780), 0.12, 3.5, 37.0) + 0.34 * exp(-pow(acos(clamp(dot(S, vec3(-0.668, 0.407, 0.623)), -1.0, 1.0)) / 0.045, 2.0)) + 0.26 * rays(S, vec3(0.864, -0.156, 0.479), 0.13, 3.5, 51.0);
-        float lam = clamp(dot(N, L), 0.0, 1.0), day = mix(smoothstep(-0.06, 0.12, dot(P, L)), 1.0, flat_);
-        float lit = mix(1.15 * pow(lam, 0.45), 1.02 * pow(max(lam, 0.02), 0.16), flat_) * day * alb;
+             + 0.34 * rays(S, vec3(-0.610, 0.139, 0.780), 0.12, 3.5, 37.0) + 0.34 * exp(-pow2(acos(clamp(dot(S, vec3(-0.668, 0.407, 0.623)), -1.0, 1.0)) / 0.045)) + 0.26 * rays(S, vec3(0.864, -0.156, 0.479), 0.13, 3.5, 51.0);
+        float lam = clamp(dot(N, L), 0.0, 1.0), day = mix(smoothstep(-0.04, 0.16, dot(P, L)), 1.0, flat_);
+        float lit = mix(1.08 * pow(lam, 0.62), 1.02 * pow(max(lam, 0.02), 0.16), flat_) * day * alb;
         float es = 0.13 * (1.0 - full);                // light from the earth on the dark side
         float low = warm * smoothstep(0.75, -0.95, qs.y), dim = (1.0 - 0.38 * low) * (1.0 - 0.30 * band);
         float bg = (lit + es * alb) * dim;
         g = mix(g, 0.95 * bg, ball);
         a = mix(a, max(0.55 * smoothstep(peak - 0.45, peak + 0.45, 0.30 + 0.8 * sea), 0.9 * warm) * day, ball);
-        hot = ball * 0.95 * smoothstep(0.15, 1.10, lit * dim);
+        hot = ball * 0.92 * smoothstep(0.10, 1.15, lit * dim);
         wh = mix(wh, 0.05, low * 0.9);
         ink = ball * 0.9 * (1.0 - smoothstep(0.0, 0.28, bg));
     }
@@ -551,19 +559,22 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float r = length(p) * (1.0 + 0.012 * sin(0.25 * t)), r0 = length(q);
     vec2 dir = p / max(r, 1e-3);
     float n = fb6(q * 4.5 + 3.0 * w), W = kp[5];
-    float ray = pow(noise(dir * 17.0 + 3.0), 1.6) * 0.65 + pow(noise(dir * 41.0 + 9.0), 2.0) * 0.6;
-    float e = (r - 0.60) / (W * (r < 0.60 ? 0.85 : 1.15) * (0.8 + 0.5 * n)), ring = exp(-e * e);
+    float ray = pow(noise(dir * 17.0 + 3.0), 1.6) * 0.65 + pow2(noise(dir * 41.0 + 9.0)) * 0.6;
+    // Two bubbles of gas that cross each other make the ring.
+    vec2 b1 = rot(0.45) * p * vec2(1.16, 0.96), b2 = rot(-0.60) * p * vec2(1.10, 0.92);
+    float ew = W * (0.8 + 0.5 * n), e1 = (length(b1) - 0.60) / ew, e2 = (length(b2) - 0.62) / (0.75 * ew), ring = min(1.0, (0.75 * exp(-e1 * e1) + 0.55 * exp(-e2 * e2)) * (0.72 + 0.40 * abs(dir.y)));
     float knots = ring * smoothstep(0.50, 0.85, noise(vec2(atan(p.y, p.x) * 26.0, 3.0)) * (0.6 + 0.8 * n)) * smoothstep(0.60 - 1.4 * W, 0.60, r);
-    float outer = kp[7] * (exp(-pow((r - 0.98) / 0.12, 2.0)) * (0.20 + 0.65 * ray) + 0.6 * exp(-pow((r - 1.32) / 0.07, 2.0)) * (0.1 + 0.6 * n * ray));
-    float rays = kp[6] * ray * smoothstep(0.55, 0.70, r) * exp(-(r - 0.6) * 3.2) * step(0.5, r);
-    float fill_ = 0.30 * exp(-pow(r / 0.52, 4.0)) * (0.45 + 0.9 * n), fil = pow(1.0 - abs(2.0 * fb6(q * 5.5 + 3.0 * w + 6.0) - 1.0), 6.0);
+    float outer = kp[7] * (exp(-pow2((r - 0.98) / 0.12)) * (0.20 + 0.65 * ray) + 0.6 * exp(-pow2((r - 1.32) / 0.07)) * (0.1 + 0.6 * n * ray));
+    float rays = 0.55 * kp[6] * ray * smoothstep(0.55, 0.85, r) * exp(-(r - 0.6) * 3.2) * step(0.5, r);
+    float fill_ = 0.46 * exp(-pow(r / 0.60, 4.0)) * (0.35 + 1.1 * n), fil = pow(1.0 - abs(2.0 * fb6(q * 5.5 + 3.0 * w + 6.0) - 1.0), 6.0);
     float gas = ring * (0.40 + 0.95 * n) + 0.45 * fil * ring + 0.6 * rays + 0.55 * outer + fill_ - 0.35 * knots;
     float L = 1.0 - exp(-1.6 * max(gas, 0.0));
-    float star = exp(-r0 / 0.016) * 1.3 + 0.35 * exp(-r0 / 0.06) * (0.9 + 0.1 * sin(1.1 * t)) + 0.4 * exp(-abs(q.x) / 0.005) * exp(-abs(q.y) / 0.08) + 0.4 * exp(-abs(q.y) / 0.005) * exp(-abs(q.x) / 0.08);
+    float star = exp(-r0 * r0 / 0.00016) + 0.16 * exp(-r0 / 0.03);
     float s = sky(q0 + 5.0, 1.0 / unit(), 0.6 * kp[8]) * (1.0 - 0.6 * L) + near(q0 + 11.0, 0.6 * kp[8]) * smoothstep(0.4, 0.9, r0);
     g = L + star + s;
     a = smoothstep(peak - 0.45, peak + 0.25, 0.20 + 0.75 * smoothstep(0.42, 0.72, r) + 0.2 * n) * smoothstep(0.0, 0.25, L) * (1.0 - clamp(star, 0.0, 1.0));
     hot = clamp(0.75 * smoothstep(0.66, 1.0, L) + star + s, 0.0, 1.0);
+    c2 = 0.85 * smoothstep(0.62, 0.30, r) * smoothstep(0.0, 0.2, L) * (1.0 - clamp(star, 0.0, 1.0));      // the thin gas inside has its own colour
     ink = 0.55 * kp[7] * smoothstep(1.7, 0.7, r) * (1.0 - L);
 }
 `;
@@ -583,13 +594,16 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         float om = 0.055 * pow(R, -1.5), ph = 6.28318 * hash(vec2(fk, 9.0)) + om * t;
         float dl = (r - R) / px1, line = ln(dl, lw());
         float back = mod(ph - th, 6.28318) / 6.28318, tr = exp(-back * 5.5) * kp[6];
-        I = max(I, line * (0.20 + 0.75 * tr)); ac = max(ac, line * tr);
+        I = max(I, line * (0.13 + 0.50 * tr * tr)); ac = max(ac, line * tr);
         vec2 c = R * vec2(cos(ph), sin(ph) * se), o = q - c;
-        float sz = (0.012 + 0.030 * h * h + (k == 4 ? 0.022 : 0.0)) * kp[7], d = length(o) / sz, ud = u / sz;
+        float sz = (k == 4 ? 0.040 : k == 5 ? 0.031 : k == 6 ? 0.022 : k == 7 ? 0.021 : 0.009 + 0.006 * h) * kp[7], d = length(o) / sz, ud = u / sz;
         float m = 1.0 - smoothstep(1.0 - ud, 1.0 + ud, d);
         // The third quarter of a planet: the light comes from the sun.
         vec3 L = normalize(vec3(-c, 0.35 * (R - 0.2) + 0.12)), P = vec3(o / sz, sqrt(max(1.0 - d * d, 0.0)));
-        if (m > solid) { solid = m; bodyL = pow(clamp(dot(P, L), 0.0, 1.0), 0.8) * (0.7 + 0.5 * noise(vec2(P.y * 5.0 + 9.0 * h, fk))); bodyA = step(hash(vec2(fk, 21.0)), 0.55); }
+        if (m > solid) {
+            float lamb = dot(P, L), tilt = P.y * 0.96 + P.x * 0.26, skin = k > 3 ? 0.62 + 0.55 * (0.6 * vn(vec2(tilt * 7.0 + 9.0 * h, fk)) + 0.4 * vn(vec2(tilt * 19.0 + 0.4 * vn(P.xy * 9.0), fk + 3.0))) : 0.55 + 0.85 * fbv(P.xy * 2.6 / max(P.z + 0.35, 0.3) + 7.0 * fk + 0.02 * t);
+            solid = m; bodyL = smoothstep(-0.12, 0.95, lamb) * skin * (0.60 + 0.40 * sqrt(max(P.z, 0.0))) + 0.16 * pow(1.0 - P.z, 3.0) * smoothstep(-0.2, 0.7, lamb); bodyA = 0.30 + 0.65 * hash(vec2(fk, 21.0));
+        }
         if (k == 5) {                                  // one planet has rings
             vec2 w = vec2(o.x, o.y / max(se * 0.8, 0.12)) / sz;
             float rr = length(w), ring = smoothstep(1.45, 1.55, rr) * smoothstep(2.35, 2.25, rr) * (1.0 - 0.8 * smoothstep(0.08, 0.03, abs(rr - 1.95))) * (o.y > 0.0 ? 1.0 - m : 1.0);
@@ -606,12 +620,12 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
             I = max(I, kp[8] * (0.25 + 0.6 * ho.x * ho.y) * (1.0 - smoothstep(0.5, 1.6, length(vec2(dr, da)) / px1)));
         }
     }
-    float sd = length(q), SR = 0.055, sun = 1.0 - smoothstep(SR - u, SR + u, sd), glow = exp(-max(sd - SR, 0.0) * 13.0) + 0.35 * exp(-max(sd - SR, 0.0) * 3.5);
-    g = I + 0.50 * glow; g = mix(g, 0.12 + 0.95 * bodyL, solid); g = max(g, sun);
+    float sd = length(q), SR = 0.046, sun = 1.0 - smoothstep(SR - u, SR + u, sd), sa = atan(q.y, q.x), beam = 0.75 + 0.50 * vn(vec2(cos(sa), sin(sa)) * 5.0 + 0.06 * t), glow = (exp(-max(sd - SR, 0.0) * 26.0) + 0.30 * exp(-max(sd - SR, 0.0) * 7.0)) * beam;
+    g = I + 0.62 * glow; g = mix(g, 0.05 + 0.95 * bodyL, solid); g = max(g, sun);
     g += (1.0 - solid) * (1.0 - sun) * sky(q0 + 5.0, 1.0 / unit(), kp[9]) * (1.0 - min(I, 1.0));
     float acc = mix(max(ac * 1.1, glow), bodyA, solid);
     a = max(smoothstep(peak - 0.50, peak + 0.10, acc) * smoothstep(0.0, 0.1, acc), sun);
-    hot = max(0.95 * sun, max(0.55 * smoothstep(0.55, 1.0, bodyL) * solid, 0.6 * smoothstep(0.6, 1.0, ac) * (1.0 - solid)));
+    hot = max(max(0.98 * sun, 0.75 * exp(-max(sd - SR, 0.0) * 34.0) * (1.0 - solid)), max(0.45 * smoothstep(0.45, 1.0, bodyL) * solid, 0.35 * smoothstep(0.6, 1.0, ac) * (1.0 - solid))); wh = 0.90;
     ink = 0.85 * solid * (1.0 - smoothstep(0.0, 0.35, bodyL)) * (1.0 - sun);
 }
 `;
@@ -627,7 +641,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float th = 0.0;
     for (int i = 0; i < 4; i++) {
         float fi = float(i), c = (fi - 1.5) * 0.72 + 0.5 * sin(x * (2.0 + fi) - 0.10 * t + 2.0 * fi) * smoothstep(0.0, 0.6, x);
-        th += exp(-pow((k - c) / (0.16 + 0.05 * fi), 2.0)) * (0.5 + 0.7 * noise(vec2(x * 7.0 - 0.3 * t, fi * 7.0)));
+        th += exp(-pow2((k - c) / (0.16 + 0.05 * fi))) * (0.5 + 0.7 * noise(vec2(x * 7.0 - 0.3 * t, fi * 7.0)));
     }
     float ion = on * exp(-1.35 * x) * (0.50 * exp(-0.55 * v * v) + 0.55 * kp[5] * th) * smoothstep(1.45, 0.5, x);
     // Dust: a wide fan that bends away, sharp on the front edge.
@@ -672,7 +686,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         float sp = smoothstep(0.74, 0.82, n3(n * 11.0 + 0.6 * wv + 11.0)) * smoothstep(0.25, 0.8, act + 0.25);
         I *= 1.0 - 0.55 * kp[4] * fl;
         I *= 1.0 - 0.80 * kp[4] * sp;
-        I += 0.18 * smoothstep(0.12, 0.0, z);                                     // the thin bright edge
+        I += 0.08 * smoothstep(0.12, 0.0, z);                                     // the thin bright edge
         g = I * inn;
         a = smoothstep(peak - 0.75, peak + 0.05, 0.35 + I) * inn;
         hot = clamp(1.1 * act * tex * limb + 0.35 * smoothstep(0.55, 0.95, I), 0.0, 1.0) * inn * (1.0 - kp[4] * sp);
@@ -686,18 +700,19 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     pp += 1.3 * vec2(noise(pp * 0.8 + vec2(0.0, -0.10 * t)), noise(pp * 0.8 + 9.0)) - 0.65;
     float fr = 1.0 - abs(2.0 * noise(pp * vec2(1.6, 0.8) + vec2(0.0, -0.06 * t)) - 1.0);
     float pr = kp[5] * site * smoothstep(0.35, 1.0, fr) * smoothstep(H, 0.0, h) * 1.3;
-    float spic = 0.55 * smoothstep(0.020 * (0.4 + noise(vec2(ang * 90.0, 0.2 * t))), 0.0, h);
+    float spic = 0.42 * smoothstep(0.014 * (0.5 + 0.35 * noise(vec2(ang * 60.0, 0.2 * t)) + 0.45 * noise(vec2(ang * 230.0, 0.3 * t))), 0.0, h);
     // Loops: thin arcs that follow the magnetic field, with both feet on the edge.
     float lp = 0.0;
     for (int i = 0; i < 3; i++) {
         float fi = float(i), A = 0.75 + 2.25 * fi + 0.10 * sin(0.02 * t + fi);
-        vec2 e = rot(A) * d - vec2(1.0, 0.0);                 // x: away from the sun
-        if (abs(e.y) > 0.35 || e.x > 0.4) continue;
-        for (int j = 0; j < 7; j++) {
-            float fj = float(j), h1 = hash(vec2(fj, fi + 2.0)), h2_ = hash(vec2(fj, fi + 7.0)), RR = 0.035 + 0.10 * h1;
-            vec2 f = e - vec2(-0.015 + 0.03 * h2_, 0.10 * (h2_ - 0.5)); f.y += 0.35 * (h2_ - 0.5) * f.x;
-            float dd = abs(length(f * vec2(0.55 + 0.5 * h2_, 1.0)) - RR), th = 0.0022 + 0.7 * u;
-            lp += (0.25 + 0.75 * noise(vec2(atan(f.y, f.x) * 2.5 + 0.35 * t, fj + 9.0 * fi))) * exp(-dd * dd / (th * th)) * (0.35 + 0.5 * h1);
+        vec2 e = rot(A) * d; e = vec2(length(d) - 1.0, atan(e.y, e.x));       // x: away from the sun, y: along the edge
+        if (abs(e.y) > 0.16 || e.x > 0.16) continue;
+        for (int j = 0; j < 9; j++) {
+            float fj = float(j), h1 = hash(vec2(fj, fi + 2.0)), h2_ = hash(vec2(fj, fi + 7.0)), hh = 0.030 + 0.075 * h1 * h1 + 0.02 * h2_, ww = 0.020 + 0.045 * h2_;
+            // Both feet stand on the edge, near each other. The top leans a little to one side.
+            vec2 f = vec2((e.y - 0.05 * (h2_ - 0.5) - 0.35 * (h1 - 0.5) * e.x) / ww, e.x / hh);
+            float rr = length(f), dd = abs(rr - 1.0) * min(ww, hh) / max(rr, 0.5), th = 0.0014 + 0.6 * u;
+            lp += (0.35 + 0.65 * noise(vec2(atan(f.x, f.y) * 2.5 + 0.35 * t, fj + 9.0 * fi))) * exp(-dd * dd / (th * th)) * (0.55 - 0.32 * f.y) * step(0.0, e.x);
         }
     }
     lp *= kp[5] * smoothstep(-0.01, 0.01, h + 0.004);
@@ -823,7 +838,7 @@ export const METEORS_FIELD = `
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float u = 1.0 / ref.y, wd = ref.x / ref.y;
     vec2 q = rp / ref.y, m = rot(0.6) * (q - vec2(0.5 * wd, 0.5));
-    float band = exp(-pow(m.y * 3.2, 2.0)) * kp[5], dust = fbm(m * 5.0 + 3.0);
+    float band = exp(-pow2(m.y * 3.2)) * kp[5], dust = fbm(m * 5.0 + 3.0);
     g = 0.03 + 0.42 * band * smoothstep(0.25, 0.8, dust) + sky(q, u, kp[4]) + 0.7 * sky(q * 1.7 + 4.0, 1.7 * u, kp[4] * band);
     a = 0.80 * band * dust; ink = 0.35 * (1.0 - band);
     vec2 from = vec2(kp[0] * wd, -0.25);
@@ -874,20 +889,115 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 /* Two heavy stars circle each other, and waves run out over a net. */
 export const GWAVES_FIELD = `
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float ti = max(sin(radians(kp[3])), 0.12), sc = 1.0 / max(kp[2], 0.05), T = 0.45 * t * kp[6], u = sc / unit();
+    float ti = max(sin(radians(kp[3])), 0.12), sc = 1.0 / max(kp[2], 0.05), T = 0.22 * t * kp[6], u = sc / unit();
     vec2 s = obj(rp, kp[0], kp[1], 0.0) * sc, q = vec2(s.x, s.y / ti);
     float r = length(q), ph = 13.0 * kp[4] * r - 2.0 * atan(q.y, q.x) - 2.0 * T, am = smoothstep(0.10, 0.40, r) * exp(-0.55 * r);
     // The net goes up and down with the waves. More than this, and it folds.
     q.y -= min(0.030 * kp[5] / kp[4], 0.05) * am * sin(ph) * sqrt(1.0 - ti * ti) / ti;
     float far_ = exp(-0.55 * r), up = min(kp[5], 1.6) * am * (0.5 + 0.5 * sin(ph)), n = 12.0, uy = 1.6 * n * u / ti;
     float net = max(contour(q.x * n, n * u), contour(q.y * n, uy) * smoothstep(1.2, 0.5, uy)) * smoothstep(0.7, 0.2, uy);
-    g = 0.03 + 0.7 * sky(rp / ref.y, 1.0 / ref.y, kp[7]) * (1.0 - far_) + far_ * (0.10 + 0.05 * net) + 0.42 * up + net * (0.10 + 1.0 * up) * smoothstep(0.02, 0.2, far_); a = up * 1.5 + 0.25 * net * far_;
+    g = 0.03 + 0.7 * sky(rp / ref.y, 1.0 / ref.y, kp[7]) * (1.0 - far_) + far_ * (0.10 + 0.05 * net) + 0.17 * up * up + net * (0.10 + 0.62 * up) * smoothstep(0.02, 0.2, far_); a = up * 1.2 + 0.25 * net * far_;
     hot = 0.55 * net * up * up; ink = 0.45 * (1.0 - clamp(1.6 * up + 0.4 * far_, 0.0, 1.0));
     for (int i = 0; i < 2; i++) {
         float sg = i == 0 ? 1.0 : -1.0; vec2 c = 0.115 * sg * vec2(cos(T), sin(T)); float d = length(s - vec2(c.x, c.y * ti + 0.02)), R = 0.046;
         float gl = exp(-max(d - R, 0.0) * 16.0), b = 1.0 - smoothstep(R - 1.5 * u, R + 1.5 * u, d), li = sqrt(max(1.0 - d * d / (R * R), 0.0));
         g += 0.55 * gl; a = max(a, gl); g = mix(g, 0.55 + 0.45 * li, b); hot = max(hot, max(0.35 * gl * gl, b * (0.45 + 0.4 * li))); ink *= 1.0 - gl;
     }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Supernova remnant: expanding lacy shockwave shell around a luminous central
+ * pulsar core. */
+export const SUPERNOVA_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q0 = obj(rp, kp[0], kp[1], 0.0), q = q0 / max(kp[2], 0.08);
+    float T = t * kp[5];
+    float r = length(q), th = atan(q.y, q.x);
+    // Warped radial coordinate for shredded lacy shockwave filaments.
+    vec2 dir = q / max(r, 0.001);
+    float n1 = fbv(dir * 3.2 + vec2(r * 2.2 - 0.08 * T, 1.7));
+    float n2 = fbv(q * 5.2 + 1.4 * vec2(n1, fbv(q * 3.8 + 4.3)) - 0.05 * T);
+    float shellR = 0.72 + 0.16 * (n1 - 0.5) + 0.03 * sin(0.25 * T);
+    float dr = abs(r - shellR);
+    float veil = exp(-dr * dr / 0.022) * (0.45 + 0.95 * pow(1.0 - abs(2.0 * n2 - 1.0), 3.0)) * kp[3];
+    float innerFil = smoothstep(0.95, 0.15, r) * pow(1.0 - abs(2.0 * fbv(q * 7.5 - 0.06 * T) - 1.0), 4.0) * 0.65 * kp[3];
+    float halo = exp(-abs(r - shellR) * 4.5) * 0.42 * kp[3];
+    float core = kp[4] * (exp(-r * r * 140.0) + 0.48 * exp(-r * 6.5));
+    float st = sky(q0 + 6.0, 1.0 / unit(), kp[6]) * (1.0 - clamp(veil * 0.7, 0.0, 1.0));
+
+    float tot = veil + innerFil + halo + core;
+    g = 0.02 + (1.0 - exp(-1.35 * tot)) + st;
+    a = clamp(0.95 * veil + 0.75 * halo + 0.5 * innerFil + 0.6 * core, 0.0, 1.0);
+    c2 = clamp(0.85 * innerFil + 0.45 * halo * (1.0 - veil), 0.0, 1.0);
+    hot = clamp(0.92 * core + 0.58 * veil * veil + 0.3 * st, 0.0, 1.0);
+    ink = 0.45 * (1.0 - clamp(tot * 1.4, 0.0, 1.0));
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Star chart (Constellation): celestial cartography sky map with equatorial
+ * arcs, ecliptic degree rings and fine geometric constellation links. */
+export const CONSTELLATION_FIELD = `
+vec2 chartStar(vec2 id) {
+    vec2 m = mod(id, 251.0);
+    return id + 0.22 + 0.56 * vec2(h3(m + 1.3), h3(m + 7.9));
+}
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y;
+    float T = t * kp[4];
+    vec2 q0 = (rp - 0.5 * ref) / ref.y;
+    vec2 q = rot(0.015 * T) * q0;
+    float r = length(q), th = atan(q.y, q.x);
+
+    // Subtle Milky Way wash across the chart.
+    vec2 mw = rot(0.55) * q;
+    float band = exp(-mw.y * mw.y * 8.5) * fbv(mw * 4.0 + 3.0) * kp[5];
+    g = 0.025 + 0.22 * band;
+    a = 0.55 * band;
+    ink = 0.38 * (1.0 - band);
+    hot = 0.0;
+
+    // Celestial coordinate rings and meridian arcs.
+    if (kp[2] > 0.01) {
+        float rings = ln((fract(r * 4.5 + 0.5) - 0.5) / 4.5 / u, 0.85 * lw());
+        float spokes = ln(abs(fract(th * 12.0 / 6.28318 + 0.5) - 0.5) * 6.28318 / 12.0 * r / u, 0.75 * lw()) * smoothstep(0.08, 0.20, r);
+        float eclip = ln(abs(length(q - vec2(0.08, -0.06)) - 0.42) / u, 1.15 * lw());
+        float grid = (0.22 * max(rings, spokes) + 0.42 * eclip) * kp[2];
+        g += grid; a = max(a, grid * 1.4);
+    }
+
+    // Constellations: crisp star nodes linked by delicate geometric lines.
+    float sc = 3.2 + 5.5 * kp[0];
+    vec2 s = q * sc + vec2(4.0, 2.0), c = floor(s);
+    float us = sc * u;
+    vec2 P[9];
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) P[j * 3 + i] = chartStar(c + vec2(float(i) - 1.0, float(j) - 1.0));
+    for (int k = 0; k < 9; k++) {
+        if (k == 4) continue;
+        vec2 A = P[4], B = P[k];
+        vec2 v = B - A;
+        float len = length(v);
+        float pairH = h3(mod(floor(A) + floor(B), 251.0) + 3.1);
+        if (len > 0.65 + 0.65 * kp[1] || pairH > kp[1]) continue;
+        float m = clamp(dot(s - A, v) / max(dot(v, v), 1e-5), 0.0, 1.0);
+        float d = length(s - A - v * m);
+        float line = (1.0 - smoothstep(0.35 * us, 1.35 * us, d)) * smoothstep(0.08, 0.16, m) * smoothstep(0.92, 0.84, m);
+        g += 0.36 * line; a = max(a, 0.82 * line);
+    }
+    for (int k = 0; k < 9; k++) {
+        vec2 d = s - P[k];
+        float h = h3(mod(floor(P[k]), 251.0) + 9.7);
+        float tw = 1.0 - kp[3] * 0.28 * (0.5 + 0.5 * sin(t * 1.6 + 50.0 * h));
+        float dist = length(d);
+        float core = exp(-dist * dist / (0.0012 + 0.0025 * h)) * tw;
+        float crossS = h > 0.68 ? (exp(-abs(d.x) / 0.012) * exp(-abs(d.y) / 0.11) + exp(-abs(d.y) / 0.012) * exp(-abs(d.x) / 0.11)) * 0.45 * tw : 0.0;
+        g += core + crossS;
+        a = max(a, clamp(core * 0.8 + crossS * 1.2, 0.0, 1.0));
+        hot = max(hot, clamp(0.85 * core + 0.45 * crossS, 0.0, 1.0));
+    }
+    g += 0.55 * sky(q, u, 0.45);
+    ink *= 1.0 - clamp(g, 0.0, 1.0);
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
 `;

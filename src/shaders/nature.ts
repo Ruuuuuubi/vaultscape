@@ -93,10 +93,10 @@ float pine(float x, float yb, float H, float sd) {
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float y = rp.y / ref.y, x = rp.x / ref.y, wd = ref.x / ref.y, u = 1.0 / ref.y, L = kp[0];
     vec2 mo = vec2(x - kp[4] * wd, y - 0.24);
-    float md = length(mo), halo = exp(-md * 3.0) * kp[3], disc = smoothstep(0.050 + u, 0.050 - u, md) * step(0.01, kp[3]);
+    float md = length(mo), mt, halo = exp(-md * 3.0) * kp[3], disc = moonDisc(mo, 0.058, u, mt) * step(0.01, kp[3]);
     float cl = fbm(vec2(x * 1.2 + 0.008 * t, y * 4.0));
-    g = 0.17 + 0.20 * smoothstep(0.0, 0.7, y) + 0.45 * halo + 0.12 * (cl - 0.4) + 0.60 * disc * (0.62 + 0.45 * fbm(mo * 38.0 + 4.0));
-    float col = 0.75 * halo + 0.15 * smoothstep(0.0, 0.7, y) + 0.3 * disc, dk = 0.35 * (1.0 - smoothstep(0.0, 0.5, y)) * (1.0 - halo), hh = 0.55 * disc;
+    g = 0.17 + 0.20 * smoothstep(0.0, 0.7, y) + 0.45 * halo + 0.12 * (cl - 0.4) + 0.60 * disc * mt;
+    float col = 0.75 * halo + 0.15 * smoothstep(0.0, 0.7, y) + 0.3 * disc, dk = 0.35 * (1.0 - smoothstep(0.0, 0.5, y)) * (1.0 - halo), hh = 0.75 * disc * mt;
     for (int i = 0; i < 7; i++) {
         if (float(i) >= L) break;
         float f = L > 1.5 ? float(i) / (L - 1.0) : 1.0, id = float(i) * 3.7 + 1.0;
@@ -168,7 +168,7 @@ vec4 house(vec2 p, float u) {
     float ls = box_(p, vec2(0.0, 0.758), vec2(0.053, 0.014), u); L = mix(L, 0.16 + 0.30 * sh, ls); K = mix(K, 0.2, ls); W = mix(W, 0.0, ls); M = max(M, ls);
     float gl = box_(p, vec2(0.0, 0.832), vec2(0.049, 0.062), u);
     float bar = max(bx(abs(mod(p.x + 0.0082, 0.0164) - 0.0082) - 0.0013, u), bx(abs(p.y - 0.850) - 0.0014, u));
-    float lampG = exp(-pow(length((p - vec2(0.0, 0.835)) * vec2(1.0, 0.8)) / 0.030, 2.0));
+    float lampG = exp(-pow2(length((p - vec2(0.0, 0.835)) * vec2(1.0, 0.8)) / 0.030));
     L = mix(L, mix(0.34 + 0.75 * lampG, 0.10, bar * 0.8), gl); W = mix(W, 1.0, gl); K = mix(K, 0.0, gl); M = max(M, gl);
     L = mix(L, 0.70, m * 0.85); K = mix(K, 0.0, m * 0.85); W = mix(W, 0.0, m * 0.85); M = max(M, m * 0.85);
     // Dome with a ball on top.
@@ -240,7 +240,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         float ld = length(vec2(hx, y - lamp.y));
         beam += (0.7 + 2.2 * flash) * exp(-ld / 0.011) + 0.45 * flash * exp(-ld / 0.09);
     } else {
-        beam = (0.35 + 1.6 * flash) * exp(-pow((xx - lx) / (0.004 + 0.05 * dw), 2.0)) * exp(-dw * 5.0) * (0.4 + 1.4 * smoothstep(-0.2, 0.4, rip));
+        beam = (0.35 + 1.6 * flash) * exp(-pow2((xx - lx) / (0.004 + 0.05 * dw))) * exp(-dw * 5.0) * (0.4 + 1.4 * smoothstep(-0.2, 0.4, rip));
     }
     beam *= kp[3];
     g += 0.62 * beam; a = max(a, clamp(beam * 1.2, 0.0, 1.0));
@@ -256,34 +256,25 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
  * each one stays visible where they overlap. Still stars twinkle. */
 export const AURORA_FIELD = `
 void field(vec2 rp, vec2 p, float px, out float g, out float a) {
-    float y = rp.y / ref.y;                  // 0 at the top
-    float dark = 1.0, edge = 0.0;
+    vec2 q = rp / ref.y; float I = 0.0, up = 0.0;      // y is 0 at the top
+    // Four curtains, one behind the other. Each hangs on a line that bends slowly.
     for (int k = 0; k < 4; k++) {
-        float fk = float(k);
-        float xs = p.x * (0.7 + 0.3 * fk) + 0.4 * fbm(vec2(p.x * 0.5 + 3.1 * fk, 0.02 * t + fk)) + 0.012 * t * (fk - 1.5);
-        float y0 = 0.86 - 0.15 * fk + 0.06 * sin(xs * (2.6 - 0.3 * fk) + 0.04 * t + 2.0 * fk) + 0.10 * (fbm(vec2(xs * 2.0 + 7.0 * fk, 0.015 * t)) - 0.5);
-        float hgt = (0.22 + 0.38 * noise(vec2(xs * 3.0, 0.03 * t + 5.0 * fk))) * (1.0 - 0.15 * fk) * kp[0];
-        float rays = 0.25 + 0.75 * pow(noise(vec2(xs * (34.0 - 5.0 * fk), 0.12 * t + 9.0 * fk)), 1.5);
-        rays = 1.0 - kp[1] * (1.0 - rays);
-        float up = y0 - y;
-        float c = up > 0.0 ? exp(-up / hgt) * (0.35 + 0.65 * rays) : exp(up / (0.010 + 0.02 * fk));
-        float fold = 0.45 + 0.55 * noise(vec2(xs * 1.4 - 0.02 * t, fk * 4.0));
-        float lit = clamp(c * fold * (1.0 - 0.18 * fk), 0.0, 1.0);
-        dark *= 1.0 - lit;
-        edge = max(edge, up > 0.0 ? exp(-up / 0.07) * fold * (1.0 - 0.2 * fk) : 0.0);
+        float fk = float(k), x = q.x * (0.80 + 0.17 * fk) + 3.7 * fk, bend = fbm(vec2(x * 1.1 + 0.016 * t, 0.022 * t + 5.1 * fk)), d = 0.80 - 0.165 * fk + 0.46 * (bend - 0.5) - q.y;
+        float ray = 0.40 + 0.60 * noise(vec2(x * 15.0 + 9.0 * bend + 0.07 * t, 0.06 * t + 9.1 * fk)); ray *= 0.70 + 0.30 * noise(vec2(x * 47.0 + 20.0 * bend - 0.05 * t, 3.3 * fk));
+        ray = mix(0.62, ray, min(kp[1], 1.4)); float part = smoothstep(0.32, 0.74, noise(vec2(x * 1.5 - 0.025 * t, 5.7 * fk + 0.017 * t)));
+        float v = smoothstep(-0.020, 0.028, d) * exp(-max(d, 0.0) / ((0.03 + 0.19 * ray) * max(kp[0], 0.05))) * ray * part * (1.0 - 0.14 * fk);
+        I += v; up += v * smoothstep(0.02, 0.24, d);
     }
-    float I = 1.0 - dark;
+    up /= max(I, 0.001); I = 1.0 - exp(-1.5 * I * (0.55 + 0.9 * I));
+    // Fine stars. Most are faint.
     float star = 0.0;
     for (int i = 0; i < 2; i++) {
-        float n = i == 0 ? 40.0 : 19.0;
-        vec2 sq = rp / ref.y * n, c = floor(sq);
-        float h = hash(c + float(i) * 17.3 + 3.7), b = pow(hash(c + 5.5), 2.0);
-        if (h > 0.30) continue;
-        vec2 o = 0.15 + 0.7 * vec2(hash(c + 11.1), hash(c + 29.3));
-        star += (1.0 - smoothstep(0.6, 1.5 + 1.7 * b, length(fract(sq) - o) * ref.y / n / max(ref.y / 1000.0, 1.0))) * (0.45 + 0.75 * b) * (0.80 + 0.20 * sin(t * 2.0 + 60.0 * h));
+        float n = i == 0 ? 58.0 : 23.0; vec2 s = q * n, c = floor(s); float h = hash(c + float(i) * 17.3 + 3.7); if (h > 0.30) continue;
+        float b = pow(hash(c + 5.5), 5.0); vec2 o = 0.15 + 0.7 * vec2(hash(c + 11.1), hash(c + 29.3));
+        star += (1.0 - smoothstep(0.35, 1.15 + 0.9 * b, length(fract(s) - o) * ref.y / n / max(ref.y / 1000.0, 1.0))) * (0.28 + 0.80 * b) * (0.82 + 0.18 * sin(t * 1.4 + 60.0 * h));
     }
-    g = 0.85 * I + kp[2] * star * (1.0 - I);
-    a = smoothstep(peak - 0.2, peak + 0.2, max(0.7 * I, edge));   // the accent goes up the rays
+    g = 1.10 * I + kp[2] * star * (1.0 - 0.75 * I);
+    a = smoothstep(peak - 0.35, peak + 0.35, 0.38 + 0.50 * I + 0.25 * up) * smoothstep(0.0, 0.10, I);
 }
 `;
 
@@ -339,7 +330,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
             if (k > 0) bx += (hash(vec2(sd, fk)) > 0.5 ? 1.0 : -1.0) * s * (0.55 + 0.4 * hash(vec2(sd, fk + 3.0))) + (noise(vec2(Y * 30.0, sd + 20.0 * fk)) - 0.5) * 0.10 * smoothstep(0.0, 0.08, s);
             float dx = abs(x - bx), in_ = smoothstep(0.0, k == 0 ? 0.10 : 0.004, s) * smoothstep(y1 - 0.01, y1 + 0.03, Y);
             float th = (k == 0 ? 1.0 : 0.55 * smoothstep(y1, y0, Y));
-            bolt += in_ * th * exp(-dx * dx / pow(1.3 * u * (k == 0 ? 1.4 : 1.0) + 0.0008, 2.0));
+            bolt += in_ * th * exp(-dx * dx / pow2(1.3 * u * (k == 0 ? 1.4 : 1.0) + 0.0008));
             glow += in_ * th * (0.010 / (dx + 0.018)) * exp(-dx * 9.0);
         }
         float ee = smoothstep(0.02, 0.5, e1);
@@ -400,12 +391,12 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float y = rp.y / ref.y, x = (rp.x - 0.5 * ref.x) / ref.y, HZ = kp[5], yy = y - HZ, u = 1.0 / ref.y;
     MX = (kp[2] - 0.5) * ref.x / ref.y;
     vec2 up = vec2(x, max(-yy, 0.0)), mo = up - vec2(MX, 0.17);
-    float gl = exp(-length(mo) * 4.2) * kp[3], disc = smoothstep(0.034 + u, 0.034 - u, length(mo)) * step(0.01, kp[3]);
+    float mt, gl = exp(-length(mo) * 4.2) * kp[3], disc = moonDisc(mo, 0.040, u, mt) * step(0.01, kp[3]);
     float S = skyL(up);
     g = S; a = 0.0; hot = 0.0; ink = 0.35 * smoothstep(0.05, 0.6, up.y) * (1.0 - gl);
     float col = 0.85 * gl + 0.35 * exp(-up.y * 7.0);
     if (yy < 0.0) {
-        g = mix(g, 0.95, disc); hot = 0.85 * disc; col = max(col, disc);
+        g = mix(g, 0.95 * mt, disc); hot = 0.90 * disc * mt; col = max(col, disc);
     } else {
         float D0 = 0.62 / (yy + 0.002), foot = D0 * D0 * u / 0.62 * 0.45, h, A = 0.135 * kp[0], D = D0, hb = 0.0;
         // Follow the line of sight to the first wave that it meets, so a wave hides the water behind it.
@@ -538,14 +529,14 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         float br = mix(0.28, 1.0, dep);
         // The bell.
         float dn = clamp(-p.y / 0.42, 0.0, 1.0), ww = w * (1.0 - (0.20 - 0.14 * pu) * dn * dn);
-        float X = p.x / ww, e = length(vec2(X, max(p.y, 0.0) / hb)), lon = asin(clamp(X / sqrt(max(1.0 - pow(max(p.y, 0.0) / hb, 2.0), 0.02)), -1.0, 1.0));
+        float X = p.x / ww, e = length(vec2(X, max(p.y, 0.0) / hb)), lon = asin(clamp(X / sqrt(max(1.0 - pow2(max(p.y, 0.0) / hb), 0.02)), -1.0, 1.0));
         float hem = -0.40 + 0.022 * cos(lon * 16.0);
         float in_ = smoothstep(1.0 + soft, 1.0 - soft, e) * smoothstep(hem - soft, hem + soft, p.y);
         float shell = 0.16 + 0.62 * pow(clamp(e, 0.0, 1.0), 5.0) + 0.16 * smoothstep(0.55, 1.0, max(p.y, 0.0) / hb);
         float ribs = 0.12 * pow(0.5 + 0.5 * cos(lon * 14.0), 6.0) * smoothstep(0.65, -0.1, p.y);
-        float rim = 0.55 * exp(-pow((p.y - hem - 0.05) / 0.055, 2.0));
+        float rim = 0.55 * exp(-pow2((p.y - hem - 0.05) / 0.055));
         // The inner parts: soft bands that run down from the top.
-        float hy = p.y / hb, org_ = (0.75 * exp(-pow((hy - 0.36) / 0.20, 2.0)) * pow(0.5 + 0.5 * cos(lon * 5.0 + 0.6 * sin(3.0 * h1)), 2.0) + 0.30 * exp(-pow((hy - 0.55) / 0.16, 2.0))) * smoothstep(1.0, 0.45, e);
+        float hy = p.y / hb, org_ = (0.75 * exp(-pow2((hy - 0.36) / 0.20)) * pow2(0.5 + 0.5 * cos(lon * 5.0 + 0.6 * sin(3.0 * h1))) + 0.30 * exp(-pow2((hy - 0.55) / 0.16))) * smoothstep(1.0, 0.45, e);
         float bell = in_ * (shell + ribs + rim);
         // The arms in the middle: wide and with a wavy edge.
         float s = -p.y - 0.05, arms = 0.0, thr = 0.0;
@@ -785,7 +776,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         if (hash(c + id * 1.7 + fi) > kp[0]) continue;
         vec2 d = f - 0.16 * (vec2(hash(c + id), hash(c + id + 9.0)) - 0.5);
         float r = length(d), front = life * 0.40, x = r - front;
-        float env = exp(-pow((x + 0.055) / 0.062, 2.0)) * pow(1.0 - life, 0.9) * smoothstep(0.0, 0.05, life) * smoothstep(0.49, 0.38, r);
+        float env = exp(-pow2((x + 0.055) / 0.062)) * pow(1.0 - life, 0.9) * smoothstep(0.0, 0.05, life) * smoothstep(0.49, 0.38, r);
         sum += d / max(r, 1e-3) * sin(x * 62.8 * kp[2]) * env;
         hit = max(hit, (1.0 - smoothstep(0.0, 0.018, r)) * smoothstep(0.10, 0.0, life));
     }
@@ -1077,7 +1068,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         vec2 ew = vec2(wn.x * n * u, mix(95.0, 46.0, f * 0.5) * u) * 0.7;
         float win = smoothstep(0.20 - ew.x, 0.20 + ew.x, wf.x) * smoothstep(0.80 + ew.x, 0.80 - ew.x, wf.x) * smoothstep(0.25 - ew.y, 0.25 + ew.y, wf.y) * smoothstep(0.78 + ew.y, 0.78 - ew.y, wf.y) * on, br = 0.45 + 0.55 * fract(hw * 13.0);
         g = mix(g, shade + win * br * mix(0.55, 0.85, f * 0.5) * kp[2], in_); a = mix(a, win * mix(0.5, 1.0, fract(hw * 29.0)) + 0.35 * glow * (1.0 - 0.4 * f), in_); hot = mix(hot, 0.45 * win * step(0.7, br), in_); ink = mix(ink, (0.25 + 0.30 * f) * (1.0 - win), in_);
-        float lamp = mast * exp(-pow((y - top + 0.05 * kp[0]) / 0.004, 2.0)) * (0.5 + 0.5 * sin(1.6 * t + 20.0 * h1)); g += lamp; a = max(a, lamp); hot = max(hot, 0.4 * lamp);
+        float lamp = mast * exp(-pow2((y - top + 0.05 * kp[0]) / 0.004)) * (0.5 + 0.5 * sin(1.6 * t + 20.0 * h1)); g += lamp; a = max(a, lamp); hot = max(hot, 0.4 * lamp);
     }
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
@@ -1146,7 +1137,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         vec2 so = qq - c - vec2(0.018, 0.026); e = so / S; float sx = dot(e, dir), sy = dot(e, vec2(-dir.y, dir.x)); float shd = exp(-6.0 * max(length(vec2(sx * 0.95, sy * 3.2)) - 0.75, 0.0));
         g *= 1.0 - 0.6 * shd; ink = max(ink, 0.7 * shd);
         float thin = max(tail, fin) * (1.0 - body) * (0.55 + 0.25 * sin(26.0 * atan(y, x + 0.4))); g = mix(g, 0.50, thin); a = mix(a, 0.45 + 0.4 * h2, thin); ink *= 1.0 - thin;
-        float pt = smoothstep(0.50, 0.58, vn(vec2(x * 2.3 + 19.0 * h1, y * 3.0 + 7.0 + 11.0 * h2)) + 0.22 * (h4 - 0.4) * 2.0 * kp[5]), rn = 1.0 - pow(abs(y) / max(W, 0.02), 2.0), sc_ = 0.94 + 0.06 * sin(x * 60.0) * sin(y * 70.0);
+        float pt = smoothstep(0.50, 0.58, vn(vec2(x * 2.3 + 19.0 * h1, y * 3.0 + 7.0 + 11.0 * h2)) + 0.22 * (h4 - 0.4) * 2.0 * kp[5]), rn = 1.0 - pow2(abs(y) / max(W, 0.02)), sc_ = 0.94 + 0.06 * sin(x * 60.0) * sin(y * 70.0);
         float eye = smoothstep(0.035 + b, 0.035 - b, length(vec2(x - 0.76, abs(y) - 0.105)));
         g = mix(g, (0.42 + 0.50 * rn) * sc_ * (1.0 - 0.8 * eye), body); a = mix(a, pt, body); hot = mix(hot, (0.10 + 0.32 * rn * rn) * (1.0 - 0.8 * pt) * (1.0 - eye), body); ink *= 1.0 - body;
     }
@@ -1226,6 +1217,101 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
             float in_b = smoothstep(1.0 + b, 1.0 - b, l), nz = sqrt(max(1.0 - l * l, 0.0)), fr = pow(1.0 - nz, 2.6), film = vn(d * 1.6 + vec2(0.12 * t, 9.0 * h)) + 0.8 * d.y + 0.9 * l * l, bnd = 0.5 + 0.5 * sin(9.0 * film + 0.3 * t + 20.0 * h);
             float s1 = exp(-dot((d - vec2(-0.45, -0.52)) * vec2(1.0, 1.5), (d - vec2(-0.45, -0.52)) * vec2(1.0, 1.5)) * 38.0), s2 = exp(-dot(d - vec2(0.42, 0.52), d - vec2(0.42, 0.52)) * 60.0), arc = smoothstep(0.80, 0.86, l) * smoothstep(0.95, 0.90, l) * smoothstep(0.55, 0.95, dot(d / max(l, 0.01), normalize(vec2(-0.6, -0.8))));
             float al = in_b * mix(0.55, 1.0, f) * kp[3]; g += al * (0.95 * fr * (0.55 + 0.45 * bnd) + 0.05 + 0.9 * s1 + 0.5 * s2 + 0.45 * arc); a = mix(a, clamp(bnd * 1.05, 0.0, 1.0), al * clamp(fr * 1.6 + 0.35, 0.0, 1.0)); hot = max(hot, al * (0.85 * s1 + 0.45 * s2 + 0.4 * arc + 0.18 * fr)); ink *= 1.0 - 0.5 * al * fr;
+        }
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Autumn leaves: lobed maple leaves tumbling gracefully in golden forest haze. */
+export const AUTUMN_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y;
+    vec2 q = rp / ref.y;
+    float T = t * kp[2];
+    float haze = kp[5] * (0.28 + 0.42 * fbv(q * 1.4 + vec2(0.012 * T, 0.0))) * exp(-q.y * 1.2);
+    g = 0.03 + haze; a = 0.65 * haze; ink = 0.35 * (1.0 - haze); hot = 0.0;
+
+    for (int L = 0; L < 3; L++) {
+        float fl = float(L) / 2.0, n = mix(7.2, 2.5, fl), sp = mix(0.032, 0.072, fl);
+        vec2 s = vec2(q.x - T * sp * kp[3] * 0.65, q.y - T * sp) * n + 14.3 * float(L);
+        vec2 c = floor(s), r = fract(s);
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0);
+            float h1 = h3(id + 0.8 + 11.0 * float(L)), h2 = h3(id + 5.2 + 11.0 * float(L)), h3v = h3(id + 8.7 + 11.0 * float(L));
+            if (h1 > kp[0] * 0.44) continue;
+            float ph = T * (0.8 + 0.8 * h2) + 40.0 * h1;
+            vec2 o = 0.5 + 0.22 * vec2(sin(ph * 0.7), cos(ph * 0.5));
+            float sz = 0.24 * kp[1] * (0.72 + 0.55 * h3v);
+            vec2 d = rot(ph * 0.45 + 6.28 * h2) * (r - k - o) / max(sz, 0.04);
+            // 3D tumble foreshortening.
+            float tilt = 0.42 + 0.58 * abs(cos(ph * 0.85 + 3.0 * h3v));
+            d.y /= tilt;
+            float l = length(d);
+            if (l > 1.30) continue;
+            // Two kinds of leaves: one with five points, and a simple pointed one.
+            float blur = (n * u / max(sz, 0.04)) + 0.12 * kp[4] * fl, blade = 0.0, vein = 0.0, side2 = step(0.0, d.x), saw = 0.0;
+            if (h2 > 0.45) {
+                for (int m = 0; m < 5; m++) {
+                    float fm = float(m), an = m == 0 ? 0.0 : (m < 3 ? 0.88 : 1.92) * (m == 1 || m == 3 ? 1.0 : -1.0), len = m == 0 ? 1.02 : (m < 3 ? 0.92 : 0.60);
+                    vec2 e = rot(an) * (d + vec2(0.0, 0.30)); float s1 = e.y / len; if (s1 < -0.06 || s1 > 1.0) continue;
+                    saw = 0.10 * abs(fract(s1 * 3.6 + 0.2) - 0.5) * smoothstep(0.35, 0.6, s1) * smoothstep(1.0, 0.8, s1);
+                    float w = 0.56 * len * pow(max(s1 + 0.06, 0.0), 0.62) * pow(1.0 - s1, 0.80) + saw;
+                    blade = max(blade, smoothstep(w + blur, w - blur, abs(e.x))); vein = max(vein, exp(-abs(e.x) * 46.0) * smoothstep(1.0, 0.75, s1)); vein = max(vein, 0.45 * exp(-abs(fract((s1 - abs(e.x) * 1.4) * 5.0) - 0.5) * 22.0) * smoothstep(w, 0.6 * w, abs(e.x)));
+                }
+            } else {
+                float yy = (d.y + 0.75) / 1.70, w = 0.92 * pow(clamp(yy, 0.0, 1.0), 0.62) * pow(clamp(1.0 - yy, 0.0, 1.0), 0.95) + 0.018 * abs(fract(yy * 15.0) - 0.5) * step(0.0, yy) * step(yy, 0.95);
+                blade = smoothstep(w + blur, w - blur, abs(d.x)) * smoothstep(-blur, blur, yy) * step(yy, 1.0); vein = max(exp(-abs(d.x) * 44.0), 0.5 * exp(-abs(fract((yy - abs(d.x) * 0.42) * 7.5) - 0.5) * 18.0) * smoothstep(w, 0.7 * w, abs(d.x)));
+            }
+            float foot = h2 > 0.45 ? -0.30 : -0.75, stem = smoothstep(0.022 + blur, 0.004, abs(d.x - 0.10 * pow2(d.y - foot))) * step(foot - 0.52, d.y) * step(d.y, foot + 0.05);
+            float inL = max(blade, stem); if (inL <= 0.0) continue;
+            // The leaf is a little folded along its middle, so one half gets more light.
+            float sh = (0.30 + 0.34 * tilt + 0.16 * (side2 - 0.5) + 0.10 * d.y + 0.16 * (fbv(d * 2.4 + 9.0 * h1) - 0.5) + 0.20 * vein * (1.0 - 0.8 * kp[4] * fl)) * mix(0.60, 1.05, fl);
+            float al = inL * mix(0.55, 0.96, fl) * (1.0 - 0.30 * kp[4] * fl);
+            g = mix(g, sh, al);
+            if (h3v > 0.55) c2 = mix(c2, 0.85, al); else a = mix(a, 0.92, al);
+            hot = mix(hot, 0.24 * smoothstep(0.75, 1.0, tilt), al);
+            ink *= 1.0 - al;
+        }
+    }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Dandelion seeds: gossamer parachute seeds drifting lazily on sunlit air. */
+export const DANDELION_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y, wd = ref.x / ref.y;
+    vec2 q = rp / ref.y;
+    float T = t * kp[3] * 0.55;
+    float sun = kp[4] * exp(-length(q - vec2(0.78 * wd, 0.22)) * 1.45);
+    g = 0.03 + 0.34 * sun; a = 0.72 * sun; ink = 0.30 * (1.0 - sun); hot = 0.14 * sun * sun;
+
+    for (int L = 0; L < 3; L++) {
+        float fl = float(L) / 2.0, n = mix(5.8, 2.0, fl);
+        vec2 s = vec2(q.x - T * 0.045 * kp[2] * (0.4 + 0.8 * fl), q.y + T * 0.025 * (0.4 + 0.7 * fl)) * n + 11.7 * float(L);
+        vec2 c = floor(s), r = fract(s);
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0);
+            float h1 = h3(id + 1.1 + 17.0 * float(L)), h2 = h3(id + 6.4 + 17.0 * float(L));
+            if (h1 > kp[0] * 0.44) continue;
+            float sw = T * (0.5 + 0.5 * h2) + 40.0 * h1;
+            vec2 o = 0.5 + 0.20 * vec2(sin(sw * 0.6), cos(sw * 0.8));
+            float sz = 0.34 * kp[1] * (0.72 + 0.55 * h2);
+            vec2 d = rot(0.35 * sin(sw * 0.7) + 0.4 * (h1 - 0.5)) * (r - k - o) / max(sz, 0.04);
+            if (length(d) > 1.35) continue;
+            float b = (n * u / max(sz, 0.04)) + 0.05 * kp[5] * fl;
+            float stem = smoothstep(0.008 + 0.7 * b, 0.0, abs(d.x)) * 0.75 * step(-0.22, d.y) * step(d.y, 0.78);
+            float seed = smoothstep(0.075 + b, 0.015, length((d - vec2(0.0, 0.82)) * vec2(1.8, 1.0)));
+            vec2 uo = d - vec2(0.0, -0.22);
+            float ul = length(uo), ua = atan(uo.y, uo.x);
+            float fan = step(ua, -0.18) * step(-2.96, ua) * smoothstep(0.74 + b, 0.06, ul);
+            float fil = pow(0.5 + 0.5 * cos(ua * 20.0), 4.0) * fan;
+            float puff = exp(-ul * ul * 4.5) * 0.45 * step(uo.y, 0.12);
+            float shape = clamp(max(max(stem, seed), fil) + puff, 0.0, 1.0);
+            float al = shape * mix(0.55, 1.0, fl) * (1.0 - 0.20 * kp[5] * fl);
+            g += al * 0.95; a = max(a, al * (0.55 + 0.45 * sun)); hot = max(hot, al * (0.62 * fil + 0.45 * seed + 0.25 * puff));
+            ink *= 1.0 - 0.7 * al;
         }
     }
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);

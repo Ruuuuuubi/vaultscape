@@ -4,7 +4,7 @@
 
 ![A tour of twelve styles behind the same note, in dark and light themes and in different colours](docs/showcase.webp)
 
-Choose one of 77 drawn styles and adjust it, or use your own pictures and videos. The text stays on top and stays easy to read.
+Choose one of 123 drawn styles and adjust it, or use your own pictures and videos. The text stays on top and stays easy to read.
 
 The plugin draws each style itself, on the graphics card. You do not have to find or download anything. The tour above shows some styles faster than normal.
 
@@ -20,6 +20,10 @@ The plugin draws each style itself, on the graphics card. You do not have to fin
 | **Wind turbines, on a light theme** | **Above the clouds, on a light theme** |
 | ![Wind turbines behind a note on a light theme](docs/wind-turbines.jpg) | ![Clouds behind a note on a light theme](docs/light-theme.jpg) |
 
+**Weather on top.** Add rain, snow, fireflies, stars, sunbeams or mist to each style, also to your own pictures:
+
+![Rain over a city, snow in a forest, fireflies at a fjord and sunbeams under water](docs/weather.jpg)
+
 **The colour follows your theme.** Each picture above uses the accent colour of Obsidian. Change that colour, and the background changes with it. You can also give each style its own colour.
 
 **Easy to read, also with a busy picture.** Darken only the part behind the text, and the side panels:
@@ -33,28 +37,42 @@ The plugin draws each style itself, on the graphics card. You do not have to fin
 | ![A drawn landscape as an own picture](docs/own-picture.jpg) | ![The settings page](docs/settings.jpg) |
 
 <details>
-<summary><b>See all 77 styles</b></summary>
+<summary><b>See all 123 styles</b></summary>
 
-![All 77 styles in four groups: Space, Nature and places, Technical and Pattern](docs/styles.jpg)
+![All 123 styles in seven groups: Space, Nature, Places, Calm, Technical, Art and Patterns](docs/styles.jpg)
 
 </details>
 
 ## What you can set
 
-- **A quick start:** the group **Start here** has twelve styles that look good without any change. **Random style** picks one for you.
-- **Each style** has its own sliders, for example the size, the angle or the number of stars. Most styles also have ready-made looks.
-- **Colour:** **Follow theme** uses the accent colour of Obsidian. Or choose one of seven others, or your own.
-- **Visibility:** from full strength to barely visible.
-- **Quick choice:** Calm, Normal or Bold, in one click.
-- **Fade behind text:** hides the picture behind your text. You also set how wide that part is.
-- **Darken:** everything, behind the text, the edges of the page, or the side panels. On a light theme these options make the picture lighter.
-- **Side panels:** how strong the picture is there, and how dark.
-- **Draw with dots:** each style in dots, with six patterns.
-- **Your own looks:** save the sliders of a style under a name.
+Open **Settings > Vaultscape** and click a picture. That is all you need. A live picture at the top shows each change. In many styles you can drag the object in that picture to move it.
 
-The command **Change to a random style** can have its own hotkey.
+Above the tabs are the two main controls: **Visibility**, and **Overall feel** with five steps from Muted to Extreme. The rest is in six tabs:
 
-Open **Settings > Vaultscape**. A live picture at the top shows each change. In many styles you can drag the object in that picture to move it.
+| Tab | What you find there |
+|---|---|
+| **Style** | All styles in seven groups, a search, favourites, and a random style. Each style has its own sliders, colours and ready-made looks. You can save your own looks, and save the background as a picture or a short video |
+| **Power** | How smooth and how fast it moves, power saving, and a pause when you are away |
+| **Reading** | Fade or darken the picture behind the text, on the whole page, at the edges and on the side panels |
+| **Effects** | Dots, weather, a second style in the same picture, a second colour, film grain, and the real sun and moon of a place |
+| **Automatic** | A new style after some time or with the time of day, a style for a folder, a tag or one note, and a focus timer |
+| **Theme** | Optional: the colours of Obsidian itself |
+
+**A style for one note.** Write a property in the note, for example `vaultscape: fjord`, or `vaultscape: off`.
+
+**Share a look.** **Copy this look** gives a short text. Another person can paste it in the same place.
+
+**Commands.** A random style, the next style, the style chooser, pause, the next feel and others can each have a hotkey.
+
+## The Vaultscape theme
+
+The folder [theme/Vaultscape](theme/Vaultscape) holds a theme that fits the plugin. It is optional. The plugin works with each theme, and the theme works without the plugin.
+
+The theme can also move things. The icon bar goes to the bottom or stays at the left, and the buttons of the side panels can go to the bottom too. More switches make the properties smaller, hide a double title, or show the size of a panel while you change it. These switches are off at first.
+
+| Dark | Light |
+|---|---|
+| ![The dark theme with a cabin in the snow behind a note](docs/theme-dark.jpg) | ![The light theme with clouds behind a note](docs/theme-light.jpg) |
 
 ## Your own pictures and videos
 
@@ -72,14 +90,15 @@ A moving picture uses the graphics card. These settings lower the load:
 - **Smoothness** sets the pictures per second, from 5 to 60. The default is 30.
 - **Power saving** draws half the pictures per second, and a softer picture. The default is **On battery**.
 - **Pause when you are away** stops the movement after 1 to 5 minutes without use of Obsidian. The default is never.
-- **Keep moving behind other windows** can be off. The picture then stops while another window is in front.
+- **Move behind other windows** can be off. The picture then stops while another window is in front.
+- **Second style** draws two pictures at the same time, so it needs more power.
 - **Speed** at 0 gives a still picture. A photo without **Slow drift** is also still, and then needs almost no power.
 
 Measured on one desktop computer (Radeon RX 9070 XT, 2880 x 1800 pixels), the 51 styles of version 1.0.0 used 3% of the time of the graphics card on average, and 1% with power saving. A laptop with built-in graphics uses a larger share.
 
 ## Privacy
 
-Vaultscape does not use the network and does not collect data. It does not read or change your notes. In your vault, it reads only the picture folder that you choose, and it writes there only when you add a file. It keeps its settings in its own `data.json`, and the small pictures of the settings page in the local storage of Obsidian on your device.
+Vaultscape does not use the network and does not collect data. It does not read or change your notes. In your vault, it reads only the picture folder that you choose, and it writes there only when you add a file or save a picture. With a rule for a tag or a note property, it looks at the tags and the properties of the open note. The sun and the moon come from a calculation on your device. It keeps its settings in its own `data.json`, and the small pictures of the settings page in the local storage of Obsidian on your device.
 
 ## Install
 
@@ -105,7 +124,7 @@ npm run lint
 npm run build
 ```
 
-`src/shaders` holds the pictures, `src/styles` the sliders and the looks, and `src/renderer.ts` the drawing.
+`src/shaders` holds the pictures, `theme` the theme, `src/styles` the sliders and the looks, and `src/renderer.ts` the drawing.
 
 ## Help
 

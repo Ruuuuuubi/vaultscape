@@ -1,14 +1,18 @@
 import { AbstractInputSuggest, type App, Notice, Platform, PluginSettingTab, setIcon, Setting, type TFile, type TFolder } from "obsidian";
+import { ASTRO_PRESETS, formatAstroSummary } from "./astro";
+import { ATMOS_MODES, BLEND_MODES, CIRCADIAN_LABELS, type CircadianSlot, HARMONY_MODES, hexRgb, REACT_MODES, ROTATE_OPTIONS, ROTATE_POOLS } from "./colors";
+import { FOCUS_STYLES } from "./focus";
 import type VaultscapePlugin from "./main";
 import { ACCEPT, addMedia, isVideo, listMedia, mediaThumb } from "./media";
 import { Preview } from "./preview";
 import type { Job } from "./renderer";
-import { DEFAULTS, MAX_IDLE, type VaultscapeSettings, type NumberKey, type OwnLook, paramOf, setParam, STYLE_KEYS, styleDefaults, switchStyle, type ToggleKey, TOPO_KEYS, valuesOf } from "./settings";
+import { DEFAULTS, MAX_IDLE, type VaultscapeSettings, type NumberKey, type OwnLook, paramOf, type SceneRule, setParam, STYLE_KEYS, styleDefaults, switchStyle, type ToggleKey, TOPO_KEYS, valuesOf } from "./settings";
 import { hasZoom } from "./shaders/index";
-import { DITHER_MODES, POS_STYLES, START_STYLES, STYLE_ABOUT, STYLE_GROUPS, STYLE_TEXT, STYLES, TINTS } from "./styles/catalogue";
+import { DITHER_MODES, FEEL_PRESETS, POS_STYLES, START_STYLES, STYLE_ABOUT, STYLE_GROUPS, STYLE_TEXT, STYLES, TINTS } from "./styles/catalogue";
 import { LOOKS } from "./styles/looks";
 import { FITS, isOwn, kindOf, OWN, ownStyle, pathOf } from "./styles/own";
 import { rowsOf } from "./styles/params";
+import { BORDER_STYLES, buildStandaloneSnippet, cleanHex, CONTRAST_MODES, DARK_SURFACES, detectVaultscapeTheme, effectiveBgHex, effectiveTextHex, EXACT_ACCENT_SWATCHES, HEADING_PALETTES, LIGHT_SURFACES, READABILITY_PRESETS, RIBBON_STYLES, THEME_HELPERS, THEME_STUDIO_DEFAULTS, type ThemeStudioConfig, TYPE_VOICES, VEIL_MODES, wcagContrast } from "./theme-studio";
 
 /* One slider row. */
 interface Row {
@@ -26,13 +30,14 @@ interface Thumb { key: string; url: string }
 
 /* The small pictures stay on this device, so the page opens at once. A new
  * number here makes every device draw them again. */
-const THUMB_VERSION = 1;
+const THUMB_VERSION = 3;
 const THUMB_STORE = "vaultscape-pictures";
 const THUMB_W = 240, THUMB_H = 150;
-const START = "Start here", ALL = "All", MINE = "My pictures";
+const START = "Start here", FAVS = "Favourites", ALL = "All", MINE = "My pictures";
 
-/* Brightness, colour strength and calm behind the text. */
-const STEPS: Record<string, [number, number, number]> = { Calm: [35, 25, 70], Normal: [50, 35, 40], Bold: [80, 70, 15] };
+/* The parts of the page. */
+const TABS = { style: "Style", power: "Power", reading: "Reading", effects: "Effects", auto: "Automatic", theme: "Theme" };
+type Tab = keyof typeof TABS;
 
 /* Shows the folders of the vault while you type. */
 class FolderSuggest extends AbstractInputSuggest<TFolder> {
@@ -53,8 +58,13 @@ class FolderSuggest extends AbstractInputSuggest<TFolder> {
 
 export class VaultscapeSettingTab extends PluginSettingTab {
     private group = "";
+    private search = "";
+    private open: Tab = "style";
+    private readonly opened = new Set<string>();
     private preview: Preview | null = null;
     private cards: Record<string, HTMLElement> = {};
+    private tabs: Record<string, HTMLElement> = {};
+    private panes: Record<string, HTMLElement> = {};
     private sync: (() => void)[] = [];
     private thumbs: Record<string, Thumb> | null = null;
     private thumbsChanged = false;
@@ -63,10 +73,10 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     private topBox!: HTMLElement;
     private mineBox!: HTMLElement;
     private grid!: HTMLElement;
+    private emptyNote!: HTMLElement;
     private filter: () => void = () => {};
     private files: Record<string, TFile> = {};
     private thumbRun = 0;
-    private closedBoxes: Set<string> | null = null;
     private onMedia: () => void = () => {};
     private hint!: HTMLElement;
     private ctl!: HTMLElement;
@@ -97,6 +107,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     private changed(): void {
         this.plugin.background.update();
         if (this.preview) this.preview.dirty = true;
+        this.plugin.updateStatusBar();
         this.plugin.saveSoon();
     }
     /* Show the new values in every control, then draw and save. */
@@ -105,9 +116,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.changed();
     }
 
-    /* A live picture, then the options that work on every style: power and
-     * darkness. Below them the styles in groups, and the controls of the
-     * chosen style. Each control is one line. */
+    /* A live picture, two controls for everything, then six tabs. */
     display(): void {
         this.closePreview();
         const el = this.containerEl, bg = this.plugin.background;
@@ -124,40 +133,78 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.hint = box.createDiv({ cls: "vaultscape-preview-hint" });
         this.preview = new Preview(this.plugin, canvas);
         this.dragOn(canvas);
-
         bg.onMedia = () => { if (this.preview) this.preview.dirty = true; this.onMedia(); };
-        if (this.isNew) el.createDiv({ cls: "vaultscape-note vaultscape-welcome", text: "Choose a style below, then Calm, Normal or Bold. That is all you need. The other options are extra." });
-        this.closedBoxes ??= new Set(Platform.isMobile || this.isNew ? ["power", "dark", "panels"] : ["panels"]);
+
+        if (this.isNew) el.createDiv({ cls: "vaultscape-note vaultscape-welcome", text: "Click a picture below. That is all you need. The rest is optional." });
         this.topBox = el.createDiv({ cls: "vaultscape-topbox" });
+
+        const nav = el.createDiv({ cls: "vaultscape-tabs", attr: { role: "tablist" } });
+        this.tabs = {};
+        for (const [id, name] of Object.entries(TABS)) {
+            const b = nav.createEl("button", { cls: "vaultscape-tab-button", text: name, attr: { role: "tab" } });
+            b.addEventListener("click", () => { this.open = id as Tab; this.showTab(); });
+            this.tabs[id] = b;
+        }
+        this.panes = {};
+        for (const id of Object.keys(TABS)) this.panes[id] = el.createDiv({ cls: "vaultscape-pane" });
 
         // Open with the group of the current style, so the sliders are near.
         if (!this.group && this.isNew) this.group = START;
         if (!this.group) this.group = Object.keys(STYLE_GROUPS).find((g) => STYLE_GROUPS[g].includes(this.s.bgStyle)) ?? (isOwn(this.s.bgStyle) ? MINE : ALL);
-        const chips = el.createDiv({ cls: "vaultscape-chips" });
-        this.mineBox = el.createDiv({ cls: "vaultscape-mine" });
-        this.grid = el.createDiv({ cls: "vaultscape-style-grid" });
+
+        const pane = this.panes.style, find = pane.createDiv({ cls: "vaultscape-find" });
+        const input = find.createEl("input", { cls: "vaultscape-search", type: "search", attr: { placeholder: `Search ${Object.keys(STYLES).length} styles`, "aria-label": "Search the styles" } });
+        input.value = this.search;
+        this.chip(find, "Random style", () => this.random(), "shuffle").title = "Another style from the group below.";
+        const chips = pane.createDiv({ cls: "vaultscape-chips vaultscape-groups" });
+        this.mineBox = pane.createDiv({ cls: "vaultscape-mine" });
+        this.grid = pane.createDiv({ cls: "vaultscape-style-grid" });
+        this.emptyNote = pane.createDiv({ cls: "vaultscape-note vaultscape-empty" });
         this.cards = {};
         const buttons: Record<string, HTMLElement> = {};
         this.filter = () => {
-            this.mineBox.toggle(this.group === MINE);
-            for (const [g, b] of Object.entries(buttons)) b.toggleClass("is-active", g === this.group);
-            const shown = this.shown();
-            for (const [st, c] of Object.entries(this.cards)) c.toggle(shown.includes(st));
+            const q = this.search.trim(), shown = this.shown(), set = new Set(shown);
+            this.mineBox.toggle(!q && this.group === MINE);
+            for (const [g, b] of Object.entries(buttons)) b.toggleClass("is-active", !q && g === this.group);
+            for (const [st, c] of Object.entries(this.cards)) c.toggle(set.has(st));
+            this.emptyNote.setText(shown.length ? "" : q ? `No style matches "${q}".` : this.group === FAVS ? "No favourites yet. Click the star on a picture." : "");
         };
-        for (const g of [START, ALL, ...Object.keys(STYLE_GROUPS), MINE]) {
-            buttons[g] = this.chip(chips, g, () => { this.group = g; this.filter(); this.drawThumbs(this.shown()); });
+        const show = () => { this.filter(); this.drawThumbs(this.shown()); };
+        for (const g of [START, FAVS, ALL, ...Object.keys(STYLE_GROUPS), MINE]) {
+            buttons[g] = this.chip(chips, g, () => { this.search = input.value = ""; this.group = g; show(); this.grid.scrollTop = 0; });
         }
+        input.addEventListener("input", () => { this.search = input.value; show(); });
+
         for (const st of Object.values(STYLE_GROUPS).flat()) this.card(st, STYLES[st]).title = STYLE_ABOUT[st];
         this.mine();
         this.filter();
-        this.ctl = el.createDiv({ cls: "vaultscape-controls" });
+        this.ctl = pane.createDiv({ cls: "vaultscape-controls" });
         this.controls();
         this.drawThumbs(this.shown());
+    }
+
+    private showTab(): void {
+        for (const [id, b] of Object.entries(this.tabs)) {
+            b.toggleClass("is-active", id === this.open);
+            b.setAttribute("aria-selected", String(id === this.open));
+            this.panes[id].toggle(id === this.open);
+        }
     }
 
     private card(st: string, name: string): HTMLElement {
         const card = this.grid.createEl("button", { cls: "vaultscape-style-card" });
         card.createEl("img", { attr: { alt: "", width: 160, height: 100 } });
+        const star = card.createSpan({ cls: "vaultscape-star", attr: { role: "button", "aria-label": `Favourite: ${name}`, title: "Favourite" } });
+        setIcon(star, "star");
+        star.toggleClass("is-fav", this.s.bgFavorites.includes(st));
+        star.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const fav = this.plugin.toggleFavorite(st);
+            star.toggleClass("is-fav", fav);
+            this.filter();
+            this.sync.forEach((f) => f());
+        });
         card.createDiv({ text: name });
         card.addEventListener("click", () => this.pick(st));
         this.cards[st] = card;
@@ -246,11 +293,14 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     private pick(st: string): void {
         const p = this.plugin, bg = p.background, old = this.s.bgStyle;
         if (st === old) return;
+        bg.overrideStyle = null;
+        bg.overrideOff = false;
         switchStyle(this.s, st);
         void p.saveSettings();
-        if (!this.preview) { bg.start(); return; }   // the settings are closed
+        p.updateStatusBar();
+        if (!this.preview) { bg.start(true); return; }   // the settings are closed
         // First the live picture. The notes follow when the style is ready.
-        if (this.preview.gl) { bg.hold = true; this.preview.setStyle(() => bg.start()); } else bg.start();
+        if (this.preview.gl) { bg.hold = true; this.preview.setStyle(() => bg.start(true)); } else bg.start(true);
         this.controls();
         this.drawThumbs([old, ...this.shown()]);
     }
@@ -263,7 +313,20 @@ export class VaultscapeSettingTab extends PluginSettingTab {
 
     private shown(): string[] {
         const all = Object.keys(this.cards);
-        return this.group === ALL ? all : this.group === START ? START_STYLES : this.group === MINE ? all.filter(isOwn) : STYLE_GROUPS[this.group];
+        const q = this.search.trim().toLowerCase();
+        if (q) {
+            return all.filter((st) => {
+                if (isOwn(st)) return pathOf(st).toLowerCase().includes(q) || "my pictures".includes(q);
+                const g = Object.keys(STYLE_GROUPS).find((k) => STYLE_GROUPS[k].includes(st)) ?? "";
+                const hay = `${STYLES[st] ?? ""} ${st} ${g} ${STYLE_ABOUT[st] ?? ""}`.toLowerCase();
+                return hay.includes(q);
+            });
+        }
+        if (this.group === ALL) return all;
+        if (this.group === START) return START_STYLES;
+        if (this.group === FAVS) return all.filter((st) => this.s.bgFavorites.includes(st));
+        if (this.group === MINE) return all.filter(isOwn);
+        return STYLE_GROUPS[this.group] ?? all;
     }
 
     /* One small picture per frame, so the page opens at once. A picture is
@@ -275,7 +338,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const cache = this.thumbs;
         if (!bg.base) bg.readColours();
         let job: Job | null = null, st = "", key = "";
-        const show = () => { if (cache[st].url) this.cards[st]?.querySelector("img")?.setAttribute("src", cache[st].url); };
+        const show = () => { if (cache[st]?.url) this.cards[st]?.querySelector("img")?.setAttribute("src", cache[st].url); };
         const next = () => {
             this.thumbFrame = window.requestAnimationFrame(next);
             if (job) {
@@ -299,7 +362,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
                 return;
             }
             st = following;
-            key = JSON.stringify([THUMB_VERSION, valuesOf(s, st), s.bgParams[st], bg.base, bg.accent, s.bgDither, s.bgDitherMode, s.bgContrast, s.bgZoom]);
+            key = JSON.stringify([THUMB_VERSION, valuesOf(s, st), s.bgParams[st], bg.base, bg.accent, s.bgDither, s.bgDitherMode, s.bgHarmony, s.bgTint2, s.bgZoom]);
             if (cache[st]?.key === key) { show(); return; }
             job = bg.thumbStart(st, THUMB_W, THUMB_H);
         };
@@ -333,7 +396,6 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const move = (e: PointerEvent) => {
             const r = canvas.getBoundingClientRect(), at = isOwn(this.s.bgStyle) ? this.preview?.place() : null;
             if (at) {
-                // The picture follows the pointer. 0 to 100 covers the free space.
                 const k = canvas.width / r.width, d = [(e.clientX - from[0]) * k, (e.clientY - from[1]) * k];
                 [at.slackX, at.slackY].forEach((slack, i) => {
                     if (Math.abs(slack) > 2) setParam(this.s, this.s.bgStyle, i, Math.round(Math.min(100, Math.max(0, from[i + 2] + d[i] / slack * 100))));
@@ -372,7 +434,6 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const sync = () => {
             const v = o.get();
             slider.value = num.value = String(v);
-            // Obsidian colours its own sliders up to the thumb with this number.
             slider.setCssProps({ "--slider-fill-ratio": String((v - o.min) / (o.max - o.min)) });
             back.toggleClass("is-off", v === o.def);
         };
@@ -438,22 +499,91 @@ export class VaultscapeSettingTab extends PluginSettingTab {
 
     private controls(): void {
         const s = this.s, st = s.bgStyle, isPos = POS_STYLES.includes(st) || isOwn(st);
-        this.ctl.empty();
         this.sync = [];
         this.onMedia = () => {};
+        for (const [id, p] of Object.entries(this.panes)) if (id !== "style") p.empty();
+        this.ctl.empty();
         this.topControls();
-        for (const [k, c] of Object.entries(this.cards)) { c.toggleClass("is-active", k === st); c.setAttribute("aria-pressed", String(k === st)); }
+        for (const [k, c] of Object.entries(this.cards)) {
+            c.toggleClass("is-active", k === st);
+            c.setAttribute("aria-pressed", String(k === st));
+            c.querySelector(".vaultscape-star")?.toggleClass("is-fav", s.bgFavorites.includes(k));
+        }
         this.hint.setText(isPos ? "Drag to move it" : "");
         this.preview?.canvas.toggleClass("can-drag", isPos);
-        const dotRow = this.styleControls(st, isPos);
-        this.sharedControls(st, dotRow);
+        this.styleControls(st, isPos);
+        this.powerControls(this.panes.power);
+        this.readingControls(this.panes.reading);
+        this.effectControls(this.panes.effects, st);
+        this.autoControls(this.panes.auto);
+        this.themeControls(this.panes.theme);
+        this.showTab();
         this.sync.forEach((f) => f());
     }
 
+    /* Two columns with rows. On a narrow page they stand below each other. */
+    private columns(parent: HTMLElement): [HTMLElement, HTMLElement] {
+        const cols = parent.createDiv({ cls: "vaultscape-cols" });
+        return [cols.createDiv({ cls: "vaultscape-rows" }), cols.createDiv({ cls: "vaultscape-rows" })];
+    }
+    private title(parent: HTMLElement, text: string): HTMLElement {
+        const h = parent.createDiv({ cls: "vaultscape-title" });
+        h.createSpan({ text });
+        return h;
+    }
+    private choice(parent: HTMLElement, name: string, desc: string, options: Record<string, string>, get: () => string, set: (v: string) => void): HTMLElement {
+        const row = new Setting(parent).setName(name).setDesc(desc).addDropdown((d) => {
+            d.addOptions(options).setValue(get()).onChange((v) => { set(v); this.changed(); });
+            this.sync.push(() => { d.setValue(get()); });
+        });
+        return row.settingEl;
+    }
+    private picker(parent: HTMLElement, options: Record<string, string>, value: string, set: (v: string) => void): void {
+        const sel = parent.createEl("select", { cls: "dropdown" });
+        for (const [id, name] of Object.entries(options)) sel.createEl("option", { text: name }).value = id;
+        sel.value = value;
+        sel.addEventListener("change", () => { set(sel.value); this.plugin.saveSoon(); this.plugin.applyNoteRules(); });
+    }
+    /* A part that you can fold. */
+    private fold(parent: HTMLElement, key: string, title: string): HTMLElement {
+        const box = parent.createEl("details", { cls: "vaultscape-box" });
+        box.open = this.opened.has(key);
+        box.createEl("summary", { text: title });
+        box.addEventListener("toggle", () => { if (box.open) this.opened.add(key); else this.opened.delete(key); });
+        return box.createDiv({ cls: "vaultscape-box-body" });
+    }
+
+    /* Above the tabs: on or off, how strong, and one click for the whole feel. */
+    private topControls(): void {
+        const el = this.topBox;
+        el.empty();
+        const [left, right] = this.columns(el);
+        this.toggleRow(left, "Show the background", "", "bgEnabled");
+        this.valueRow(right, "Visibility", "", "bgVis", 0, 200, 1);
+        const line = el.createDiv({ cls: "vaultscape-feel" });
+        line.createSpan({ cls: "vaultscape-feel-name", text: "Overall feel" });
+        for (const f of FEEL_PRESETS) {
+            const b = this.chip(line, f.name, () => {
+                this.plugin.applyFeel(f);
+                this.refresh();
+            });
+            b.title = f.desc;
+            this.sync.push(() => b.toggleClass("is-active", this.plugin.hasFeel(f)));
+        }
+        const about = el.createDiv({ cls: "vaultscape-note vaultscape-feel-about" });
+        this.sync.push(() => about.setText(FEEL_PRESETS.find((f) => this.plugin.hasFeel(f))?.desc ?? "Your own mix of the values below."));
+    }
+
     /* The controls of this style only. */
-    private styleControls(st: string, isPos: boolean): HTMLElement {
+    private styleControls(st: string, isPos: boolean): void {
         const s = this.s, rows = rowsOf(st), own = isOwn(st);
         const head = this.heading(own ? pathOf(st).split("/").pop() ?? "" : STYLES[st]);
+        const fav = this.chip(head, "Favourite", () => {
+            this.plugin.toggleFavorite(st);
+            this.filter();
+            this.controls();
+        }, "star");
+        fav.toggleClass("is-active", s.bgFavorites.includes(st));
         if (rows.length && !own) this.chip(head, "Shuffle", () => {
             rows.forEach(([name, , min, max, step], i) => {
                 if (!name || (isPos && i < 2)) return;
@@ -485,8 +615,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         }
         this.ownLooks(line, st);
 
-        const cols = this.ctl.createDiv({ cls: "vaultscape-cols" });
-        const shape = cols.createDiv({ cls: "vaultscape-rows" }), light = cols.createDiv({ cls: "vaultscape-rows" });
+        const [shape, light] = this.columns(this.ctl);
         if (own) this.ownTools(shape, st);
         rows.forEach((_, i) => { if (!own || i !== OWN.speed || isVideo(st) || st.toLowerCase().endsWith(".gif")) this.paramRow(shape, st, i, isPos); });
         if (st === "topo") {
@@ -498,21 +627,20 @@ export class VaultscapeSettingTab extends PluginSettingTab {
             this.valueRow(shape, "Line brightness", "0 hides the lines.", "topoLines", 0, 100, 1);
         }
         if (st === "fluted") this.valueRow(shape, "Rib width", "Screen pixels per rib.", "bgRibW", 8, 120, 2);
-        // Only the older styles follow Zoom. A new style has its own Size.
         if (hasZoom(st)) this.valueRow(shape, "Zoom", "The same for all styles that have this slider.", "bgZoom", 40, 250, 5);
 
         this.colours(light);
         this.valueRow(light, own ? "Strength" : "Brightness", own ? "0 is the plain page, 100 the full picture." : "How bright the picture is. 0 is a plain page.", "bgBright", 0, 100, 1);
-        this.valueRow(light, own ? "One colour" : "Colour strength", own ? "Turns the picture into the colour above. 0 keeps its own colours." : "How strong the colour above is. 0 is grey.", "bgGreen", 0, 100, 1);
-        if (!own) this.valueRow(light, "Amount of colour", STYLE_TEXT[st] ?? "How much of the picture gets the colour. The rest is grey.", "bgPeak", 5, 95, 1);
-        return this.valueRow(light, "Dot size", "How large each dot is.", "bgDot", 1, 8, 1);
+        this.valueRow(light, own ? "One colour" : "Colour strength", own ? "Turns the picture into the colour above." : "How strong the colour above is. 0 is grey.", "bgGreen", 0, 100, 1);
+        if (!own) this.valueRow(light, "Amount of colour", STYLE_TEXT[st] ?? "How much gets the colour. The rest is grey.", "bgPeak", 5, 95, 1);
+        this.shareControls(this.fold(this.ctl, "share", "Save as wallpaper, or share this look"));
     }
 
     /* For your own picture: its size and the advice, how it fills the page, mirror. */
     private ownTools(parent: HTMLElement, st: string): void {
         const note = parent.createDiv({ cls: "vaultscape-note" });
         const show = () => {
-            const m = this.plugin.background.media(), [w, h] = this.pageSize();
+            const m = this.plugin.background.media(st), [w, h] = this.pageSize();
             if (!m || m.error || !m.w) { note.setText(m?.error ?? "Opens the file..."); return; }
             const cut = Math.round(100 - 100 * Math.min(m.w * h / (m.h * w), m.h * w / (m.w * h)));
             note.setText(`${m.w} x ${m.h} pixels. ` + (Math.max(w / m.w, h / m.h) > 1.3 ? `Small for this page (${w} x ${h}): some Blur hides that. ` : "Large enough for this page. ")
@@ -538,7 +666,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         theme.title = "Uses the accent colour of your theme, and changes with it.";
         this.sync.push(() => theme.toggleClass("is-active", !s.bgTint));
         for (const [name, hex] of Object.entries(TINTS)) {
-            const b = line.createEl("button", { cls: "vaultscape-swatch", attr: { "aria-label": name } });
+            const b = line.createEl("button", { cls: "vaultscape-swatch", attr: { "aria-label": name, title: name } });
             b.setCssProps({ "--vaultscape-swatch": hex });
             b.addEventListener("click", () => setTint(hex));
             this.sync.push(() => b.toggleClass("is-active", s.bgTint === hex));
@@ -552,86 +680,253 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         });
     }
 
-    /* A part that you can fold. */
-    private box(parent: HTMLElement, key: string, title: string): HTMLElement {
-        const box = parent.createEl("details", { cls: "vaultscape-box" });
-        const closed = this.closedBoxes ?? new Set<string>();
-        box.open = !closed.has(key);
-        box.createEl("summary", { text: title });
-        box.addEventListener("toggle", () => { if (box.open) closed.delete(key); else closed.add(key); });
-        return box.createDiv({ cls: "vaultscape-rows" });
-    }
-
-    /* The options for every style, above the styles. */
-    private topControls(): void {
-        const s = this.s, bg = this.plugin.background, el = this.topBox;
-        el.empty();
-        const first = el.createDiv({ cls: "vaultscape-top vaultscape-cols" });
-        new Setting(first).setName("Show the background")
-            .addToggle((t) => t.setValue(s.bgEnabled).onChange((v) => { s.bgEnabled = v; this.changed(); }));
-        this.valueRow(first.createDiv({ cls: "vaultscape-rows" }), "Visibility", "100 is full strength, 10 is barely visible.", "bgVis", 0, 100, 1);
-
-        // Ready steps: brightness, colour and the fade behind the text at once.
-        const line = el.createDiv({ cls: "vaultscape-chips vaultscape-steps" });
-        line.createDiv({ cls: "vaultscape-steps-name", text: "Quick choice" });
-        for (const [name, [bright, colour, calm]] of Object.entries(STEPS)) {
-            // A picture of yours keeps its own colours.
-            const own = () => isOwn(s.bgStyle);
-            const b = this.chip(line, name, () => { s.bgBright = bright; if (!own()) s.bgGreen = colour; s.bgDim = calm; this.refresh(); });
-            b.title = "Sets the brightness, the colour and the fade behind text.";
-            this.sync.push(() => b.toggleClass("is-active", s.bgBright === bright && (own() || s.bgGreen === colour) && s.bgDim === calm));
-        }
-
-        this.chip(line, "Random style", () => this.random(), "shuffle").title = "Another style from the group that is open below.";
-
-        const cols = el.createDiv({ cls: "vaultscape-cols vaultscape-boxes" });
-        const power = this.box(cols, "power", "Power and movement"), side = cols.createDiv({ cls: "vaultscape-stack" });
-        const dark = this.box(side, "dark", "Text and darkness");
-        const choice = (name: string, desc: string, options: Record<string, string>, value: string, set: (v: string) => void) => {
-            new Setting(power).setName(name).setDesc(desc)
-                .addDropdown((d) => d.addOptions(options).setValue(value).onChange((v) => { set(v); this.changed(); }));
-        };
-        choice("Power saving", "Softer and less smooth.", { off: "Off", battery: "On battery", on: "Always" }, s.bgPower, (v) => { s.bgPower = v; });
-        const note = power.createDiv({ cls: "vaultscape-note" });
-        const showPower = () => { const x = bg.powerText(); if (note.textContent !== x) note.setText(x); };
-        showPower();
-        if (this.preview) this.preview.onTick = () => {
-            showPower();
-            // The settings can open in a window of their own.
-            this.plugin.watchDocument(this.containerEl.doc);
-        };
+    private powerControls(el: HTMLElement): void {
+        const s = this.s, bg = this.plugin.background, [left, right] = this.columns(el);
+        this.choice(left, "Power saving", "Softer, and less smooth.", { off: "Off", battery: "On battery", on: "Always" }, () => s.bgPower, (v) => { s.bgPower = v; });
+        this.valueRow(left, "Smoothness", "Pictures per second. Lower uses less power.", "bgFps", 5, 60, 1);
+        this.valueRow(left, "Speed", "100 is normal, 0 stands still.", "bgSpeedAll", 0, 300, 5);
         const minutes: Record<string, string> = { 0: "Never", 1: "After 1 minute" };
         for (let m = 2; m <= MAX_IDLE; m++) minutes[m] = `After ${m} minutes`;
-        choice("Pause when you are away", "Until you use Obsidian again.", minutes, String(s.bgIdle), (v) => { s.bgIdle = Number(v); });
-        this.toggleRow(power, "Keep moving behind other windows", "Off: pauses in another program.", "bgAlways");
-        this.toggleRow(power, "Move on the phone", "Off: a still picture, which saves battery.", "bgPhoneMotion");
-        this.valueRow(power, "Speed", "100 is normal, 0 stands still.", "bgSpeedAll", 0, 300, 5);
-        this.valueRow(power, "Smoothness", "Pictures per second. Lower uses less power.", "bgFps", 5, 60, 1);
-
-        this.valueRow(dark, "Fade behind text", "Hides the picture there, for easy reading.", "bgDim", 0, 100, 1);
-        this.valueRow(dark, "Darken behind text", "Keeps the picture, but darker there.", "bgDarkText", 0, 100, 1);
-        this.valueRow(dark, "Text width", "For both sliders above. 100 is your text.", "bgTextW", 30, 250, 5);
-        this.valueRow(dark, "Darken everything", "The whole picture. On a light theme it gets lighter.", "bgDark", 0, 100, 1);
-        this.valueRow(dark, "Darken the edges", "The sides and corners of the page.", "bgEdge", 0, 100, 1);
-        if (Platform.isMobile) return;
-        const panels = this.box(side, "panels", "Side panels");
-        this.valueRow(panels, "Picture strength", "0 keeps the panels plain.", "bgSide", 0, 100, 1);
-        this.valueRow(panels, "Darkness", "Also makes the text there darker.", "bgSideDark", 0, 100, 1);
+        this.choice(right, "Pause when you are away", "Until you use Obsidian again.", minutes, () => String(s.bgIdle), (v) => { s.bgIdle = Number(v); });
+        this.toggleRow(right, "Move behind other windows", "Off: it stops while you use another program.", "bgAlways");
+        this.toggleRow(right, "Move on the phone", "Off: a still picture, which saves battery.", "bgPhoneMotion");
+        const note = el.createDiv({ cls: "vaultscape-note" });
+        const show = () => { const x = bg.powerText(); if (note.textContent !== x) note.setText(x); };
+        show();
+        if (this.preview) this.preview.onTick = () => { show(); this.plugin.watchDocument(this.containerEl.doc); };
     }
 
-    /* Below the style: dots and the second colour. */
-    private sharedControls(st: string, dotRow: HTMLElement): void {
-        const s = this.s, own = isOwn(st);
-        this.heading("Extra effects for every style", "vaultscape-head-all");
-        const cols = this.ctl.createDiv({ cls: "vaultscape-cols" });
-        const left = cols.createDiv({ cls: "vaultscape-rows" }), right = cols.createDiv({ cls: "vaultscape-rows" });
-        const always = st === "dither";
-        const mode = new Setting(left).setName("Dot pattern").setDesc("How the dots are placed.");
-        const showDots = () => { mode.settingEl.toggle(s.bgDither || always); dotRow.toggle(s.bgDither || always); };
-        this.toggleRow(left, "Draw with dots", always ? "This style always uses dots." : "Like an old print or an old screen.", "bgDither", showDots);
-        mode.addDropdown((d) => d.addOptions(DITHER_MODES).setValue(s.bgDitherMode).onChange((v) => { s.bgDitherMode = v; this.changed(); }));
-        left.append(mode.settingEl);
-        showDots();
-        this.toggleRow(right, "Second colour", own ? "Works together with One colour." : "Adds the opposite colour in large, slow areas.", "bgContrast");
+    private readingControls(el: HTMLElement): void {
+        const [left, right] = this.columns(el);
+        this.title(left, "Behind the text");
+        this.valueRow(left, "Fade behind text", "Hides the picture there.", "bgDim", 0, 100, 1);
+        this.valueRow(left, "Darken behind text", "Keeps the picture, but darker.", "bgDarkText", 0, 100, 1);
+        this.valueRow(left, "Width", "100 is the width of your text.", "bgTextW", 30, 250, 5);
+        this.title(right, "The whole page");
+        this.valueRow(right, "Darken everything", "On a light theme it gets lighter.", "bgDark", 0, 100, 1);
+        this.valueRow(right, "Darken the edges", "The sides and the corners.", "bgEdge", 0, 100, 1);
+        if (Platform.isMobile) return;
+        this.title(right, "Side panels");
+        this.valueRow(right, "Picture in the panels", "0 keeps the panels plain.", "bgSide", 0, 100, 1);
+        this.valueRow(right, "Darken the panels", "Also makes the text there darker.", "bgSideDark", 0, 100, 1);
+    }
+
+    /* What you can put on top of each style. */
+    private effectControls(el: HTMLElement, st: string): void {
+        const s = this.s, [left, right] = this.columns(el), always = st === "dither";
+        // A row that shows only while its main control is on.
+        const only = (on: () => boolean, ...rows: HTMLElement[]) => { this.sync.push(() => rows.forEach((r) => r.toggle(on()))); };
+        const again = () => this.sync.forEach((f) => f());
+
+        this.toggleRow(left, "Draw with dots", always ? "This style always has dots." : "As an old print or an old screen.", "bgDither", again);
+        only(() => s.bgDither || always,
+            this.choice(left, "Dot pattern", "How the dots are placed.", DITHER_MODES, () => s.bgDitherMode, (v) => { s.bgDitherMode = v; }),
+            this.valueRow(left, "Dot size", "How large each dot is.", "bgDot", 1, 8, 1));
+        this.choice(left, "Weather and light", "On top of the style.", ATMOS_MODES, () => s.bgAtmos, (v) => { s.bgAtmos = v; again(); });
+        only(() => s.bgAtmos !== "off", this.valueRow(left, "Its strength", "", "bgAtmosStrength", 10, 100, 5));
+        this.choice(left, "Second style", "Mixed with this one. Uses more power.", { "": "None", ...STYLES }, () => s.bgBlendStyle, (v) => { s.bgBlendStyle = v; again(); });
+        only(() => !!s.bgBlendStyle,
+            this.choice(left, "How they mix", "", BLEND_MODES, () => s.bgBlendMode, (v) => { s.bgBlendMode = v; }),
+            this.valueRow(left, "Its strength", "", "bgBlendMix", 5, 100, 5));
+        this.valueRow(left, "Film grain", "Small noise, as on old film.", "bgGrain", 0, 100, 1);
+
+        this.choice(right, "Second colour", "Mixed with your own colour.", HARMONY_MODES, () => s.bgHarmony, (v) => { s.bgHarmony = v; s.bgContrast = v !== "off"; again(); });
+        const custom = new Setting(right).setName("Your second colour");
+        const pick = custom.controlEl.createEl("input", { type: "color", cls: "vaultscape-swatch-free", attr: { "aria-label": "Your second colour" } });
+        pick.value = s.bgTint2 || "#e6b566";
+        pick.addEventListener("input", () => { s.bgTint2 = pick.value; this.changed(); });
+        only(() => s.bgHarmony === "custom", custom.settingEl);
+        this.choice(right, "Follow the mouse", "The picture reacts a little.", REACT_MODES, () => s.bgReact, (v) => { s.bgReact = v; again(); });
+        only(() => s.bgReact !== "off", this.valueRow(right, "Its strength", "", "bgReactStrength", 10, 100, 5));
+        this.toggleRow(right, "Glow when you type", "A soft light at the edges.", "bgPulse");
+
+        this.toggleRow(right, "Real sun and moon", "The light of a place on earth. Works offline.", "bgAstroSync", again);
+        const at = Object.keys(ASTRO_PRESETS).find((k) => Math.abs(ASTRO_PRESETS[k].lat - s.bgAstroLat) < 0.05 && Math.abs(ASTRO_PRESETS[k].lon - s.bgAstroLon) < 0.05) ?? "custom";
+        const places: Record<string, string> = { custom: "My own place" };
+        for (const [k, p] of Object.entries(ASTRO_PRESETS)) places[k] = p.label;
+        const place = new Setting(right).setName("Place").addDropdown((d) => d.addOptions(places).setValue(at).onChange((v) => {
+            if (!(v in ASTRO_PRESETS)) return;
+            s.bgAstroLat = ASTRO_PRESETS[v].lat;
+            s.bgAstroLon = ASTRO_PRESETS[v].lon;
+            this.refresh();
+        })).settingEl;
+        const lat = this.valueRow(right, "Latitude", "North is above 0.", "bgAstroLat", -89, 89, 0.1), lon = this.valueRow(right, "Longitude", "East is above 0.", "bgAstroLon", -180, 180, 0.1);
+        const tint = right.createDiv();
+        this.toggleRow(tint, "Colour of the sky", "Warm at sunset, cold at night.", "bgAstroTint");
+        const now = right.createDiv({ cls: "vaultscape-note" });
+        this.sync.push(() => { if (s.bgAstroSync) now.setText(formatAstroSummary(this.plugin.background.astroState())); });
+        only(() => s.bgAstroSync, place, lat, lon, tint, now);
+    }
+
+    private autoControls(el: HTMLElement): void {
+        const s = this.s, p = this.plugin, [left, right] = this.columns(el);
+        this.title(left, "Change the style");
+        const from = this.choice(left, "By itself", "A new style after some time.", ROTATE_OPTIONS, () => String(s.bgRotate), (v) => { s.bgRotate = Number(v); from2.toggle(!!s.bgRotate); });
+        const from2 = this.choice(left, "Choose from", "", ROTATE_POOLS, () => s.bgRotateFrom, (v) => { s.bgRotateFrom = v; });
+        from.after(from2);
+        from2.toggle(!!s.bgRotate);
+        this.toggleRow(left, "With the time of day", "One style for each part of the day.", "bgCircadian", () => { p.applyNoteRules(); this.controls(); });
+        if (s.bgCircadian) {
+            const grid = left.createDiv({ cls: "vaultscape-slots" });
+            for (const slot of Object.keys(CIRCADIAN_LABELS) as CircadianSlot[]) {
+                grid.createSpan({ text: CIRCADIAN_LABELS[slot] });
+                this.picker(grid, { off: "No background", ...STYLES }, s.bgCircadianSlots[slot], (v) => { s.bgCircadianSlots[slot] = v; });
+            }
+        }
+        this.toggleRow(left, "Soft change", "One style fades into the next.", "bgFade");
+        this.toggleRow(left, "Name in the status bar", "Click it there to choose a style.", "bgStatusBar");
+
+        this.title(right, "Notes with their own style");
+        this.toggleRow(right, "Read the note property", "In a note, write vaultscape: fjord or off.", "bgFrontmatter", () => p.applyNoteRules());
+        this.rules(right);
+
+        this.title(right, "Focus timer");
+        const f = p.focus, snap = f.snapshot(), line = right.createDiv({ cls: "vaultscape-chips" });
+        const after = () => { p.background.changed(); p.updateStatusBar(); this.controls(); };
+        this.chip(line, snap.running ? "Pause" : snap.phase === "off" ? "Start" : "Continue", () => { f.toggle(); after(); }, snap.running ? "pause" : "play");
+        if (snap.phase !== "off") this.chip(line, "Stop", () => { f.reset(); after(); });
+        this.valueRow(right, "Minutes of work", "", "bgFocusMin", 5, 90, 5);
+        this.valueRow(right, "Minutes of break", "", "bgBreakMin", 1, 30, 1);
+        this.choice(right, "Show the time as", "", FOCUS_STYLES, () => s.bgFocusStyle, (v) => { s.bgFocusStyle = v; });
+    }
+
+    /* A style for a folder or a tag. */
+    private rules(parent: HTMLElement): void {
+        const s = this.s, p = this.plugin, options = { off: "No background", ...STYLES };
+        s.bgRules.forEach((rule: SceneRule, i: number) => {
+            const row = parent.createDiv({ cls: "vaultscape-rule" });
+            this.picker(row, { folder: "Folder", tag: "Tag" }, rule.kind, (v) => { rule.kind = v as SceneRule["kind"]; });
+            const match = row.createEl("input", { type: "text", attr: { placeholder: "Name", "aria-label": "Name of the folder or the tag" } });
+            match.value = rule.match;
+            match.addEventListener("change", () => { rule.match = match.value.trim(); p.saveSoon(); p.applyNoteRules(); });
+            this.picker(row, options, rule.style, (v) => { rule.style = v; });
+            this.iconButton(row, "vaultscape-x", "x", "Remove this rule", () => { s.bgRules.splice(i, 1); p.saveSoon(); p.applyNoteRules(); this.controls(); });
+        });
+        const add = this.chip(parent.createDiv({ cls: "vaultscape-chips" }), "+ Style for a folder or a tag", () => {
+            s.bgRules.push({ kind: "folder", match: "", style: s.bgStyle in STYLES ? s.bgStyle : "hole" });
+            p.saveSoon();
+            this.controls();
+        });
+        add.addClass("vaultscape-add");
+    }
+
+    /* The picture as a file, and the look as a text that you can send. */
+    private shareControls(el: HTMLElement): void {
+        const p = this.plugin, line = el.createDiv({ cls: "vaultscape-chips" });
+        this.chip(line, "Picture 2560 x 1440", () => { void p.saveWallpaperPng(2560, 1440); }, "image");
+        this.chip(line, "Picture 3840 x 2160", () => { void p.saveWallpaperPng(3840, 2160); }, "image");
+        this.chip(line, "Video, 6 seconds", () => { void p.saveWallpaperLoop(6); }, "film");
+        el.createDiv({ cls: "vaultscape-note", text: `The file goes to the folder "${this.s.bgFolder || DEFAULTS.bgFolder}" in your vault.` });
+        const row = el.createDiv({ cls: "vaultscape-chips" });
+        const box = row.createEl("input", { type: "text", cls: "vaultscape-code", attr: { placeholder: "Paste the text of a look here", "aria-label": "The text of a look" } });
+        this.chip(row, "Use it", () => {
+            if (!p.importPresetCode(box.value)) { new Notice("Vaultscape: this is not the text of a look."); return; }
+            if (this.preview?.gl) this.preview.setStyle();
+            this.controls();
+            this.drawThumbs(this.shown());
+        });
+        this.chip(row, "Copy this look", () => {
+            box.value = p.exportPresetCode();
+            void navigator.clipboard?.writeText(box.value);
+            new Notice("Vaultscape: copied. Send the text to a friend.");
+        }, "copy");
+    }
+
+    /* Optional: the colours of Obsidian itself. Off leaves the theme alone. */
+    private themeControls(el: HTMLElement): void {
+        const t = this.s.bgTheme, doc = this.containerEl.doc, hasTheme = detectVaultscapeTheme(doc);
+        const apply = () => { this.plugin.syncThemeStudio(); this.refresh(); };
+        const top = el.createDiv({ cls: "vaultscape-rows" });
+        new Setting(top).setName("Change the colours of Obsidian").setDesc("Off: your theme stays as it is.")
+            .addToggle((g) => g.setValue(t.enabled).onChange((v) => { t.enabled = v; apply(); this.controls(); }));
+        if (!t.enabled) {
+            el.createDiv({ cls: "vaultscape-note", text: "This is optional. It works with each theme, and best with the Vaultscape theme." });
+            return;
+        }
+        const presets = el.createDiv({ cls: "vaultscape-chips vaultscape-looks" });
+        for (const [name, v] of Object.entries(READABILITY_PRESETS)) {
+            const b = this.chip(presets, name, () => { Object.assign(t, v); apply(); });
+            this.sync.push(() => b.toggleClass("is-active", Object.entries(v).every(([k, x]) => t[k as keyof ThemeStudioConfig] === x)));
+        }
+        type NumKey = { [K in keyof ThemeStudioConfig]: ThemeStudioConfig[K] extends number ? K : never }[keyof ThemeStudioConfig];
+        type TextKey = { [K in keyof ThemeStudioConfig]: ThemeStudioConfig[K] extends string ? K : never }[keyof ThemeStudioConfig];
+        const slide = (parent: HTMLElement, name: string, desc: string, key: NumKey, min: number, max: number, step = 1) =>
+            this.row(parent, { name, desc, min, max, step, def: THEME_STUDIO_DEFAULTS[key], get: () => t[key], set: (v) => { t[key] = v; this.plugin.syncThemeStudio(); } });
+        const choose = (parent: HTMLElement, name: string, desc: string, options: Record<string, string>, key: TextKey, after?: () => void) =>
+            this.choice(parent, name, desc, options, () => t[key], (v) => { Object.assign(t, { [key]: v }); this.plugin.syncThemeStudio(); after?.(); });
+        const names = (list: Record<string, { label: string }>) => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v.label]));
+
+        const [left, right] = this.columns(el);
+        this.title(left, "Reading");
+        choose(left, "Shade behind the text", "Makes a busy picture calm there.", VEIL_MODES, "veilMode");
+        slide(left, "Shade strength", "", "veilOpacity", 0, 95);
+        slide(left, "Darker side panels", "", "sidebarDarken", 0, 65);
+        choose(left, "Text", "Brighter text is easier to read.", CONTRAST_MODES, "contrast");
+        const contrast = left.createDiv({ cls: "vaultscape-note" });
+        this.sync.push(() => {
+            const light = doc.body.classList.contains("theme-light"), k = wcagContrast(hexRgb(effectiveTextHex(t, light)), hexRgb(effectiveBgHex(t, light)));
+            contrast.setText(`Contrast of the text: ${k.toFixed(1)} to 1 (${k >= 7 ? "very good" : k >= 4.5 ? "good" : "low"}).`);
+        });
+
+        this.title(right, "Colours");
+        const line = right.createDiv({ cls: "vaultscape-swatches" });
+        const setAccent = (hex: string) => { t.exactAccent = cleanHex(hex); apply(); };
+        const follow = this.chip(line, "Follow Obsidian", () => setAccent(""));
+        follow.addClass("vaultscape-theme");
+        follow.title = "The accent colour from Settings, Appearance.";
+        this.sync.push(() => follow.toggleClass("is-active", !t.exactAccent));
+        for (const [name, hex] of Object.entries(EXACT_ACCENT_SWATCHES)) {
+            const b = line.createEl("button", { cls: "vaultscape-swatch", attr: { "aria-label": name, title: name } });
+            b.setCssProps({ "--vaultscape-swatch": hex });
+            b.addEventListener("click", () => setAccent(hex));
+            this.sync.push(() => b.toggleClass("is-active", t.exactAccent === hex));
+        }
+        const free = line.createEl("input", { type: "color", cls: "vaultscape-swatch-free", attr: { "aria-label": "Your own accent colour", title: "Your own colour" } });
+        free.addEventListener("input", () => setAccent(free.value));
+        this.sync.push(() => { free.value = cleanHex(t.exactAccent) || "#31b991"; });
+
+        const page = (name: string, list: Record<string, { label: string }>, key: "darkSurface" | "lightSurface", own: "customBgDark" | "customBgLight") => {
+            choose(right, name, "", names(list), key, () => this.sync.forEach((f) => f()));
+            const row = new Setting(right).setName("Your own colour");
+            const pick = row.controlEl.createEl("input", { type: "color", cls: "vaultscape-swatch-free", attr: { "aria-label": `${name}, your own colour` } });
+            pick.value = cleanHex(t[own]) || THEME_STUDIO_DEFAULTS[own];
+            pick.addEventListener("input", () => { t[own] = pick.value; apply(); });
+            this.sync.push(() => row.settingEl.toggle(t[key] === "custom"));
+        };
+        page("Dark page", DARK_SURFACES, "darkSurface", "customBgDark");
+        page("Light page", LIGHT_SURFACES, "lightSurface", "customBgLight");
+        if (hasTheme) {
+            choose(right, "Headings", "", names(HEADING_PALETTES), "headingPalette");
+            choose(right, "Letters", "", TYPE_VOICES, "typeVoice");
+        }
+
+        if (hasTheme) {
+            const [a, b] = this.columns(this.fold(el, "cards", "Cards, borders and glass"));
+            new Setting(a).setName("Separate cards").setDesc("Space between the parts of the window.")
+                .addToggle((g) => g.setValue(t.cards).onChange((v) => { t.cards = v; apply(); }));
+            slide(a, "Space", "", "cardGap", 2, 20);
+            slide(a, "Round corners", "", "cardRadius", 0, 22);
+            choose(a, "Borders", "", BORDER_STYLES, "borderStyle");
+            choose(a, "Icon bar", "", RIBBON_STYLES, "ribbonStyle");
+            slide(a, "Icon size", "", "ribbonZoom", 90, 160, 5);
+            slide(b, "Glass blur", "", "glassBlur", 0, 28);
+            slide(b, "Blur behind the text", "", "veilBlur", 0, 24);
+            slide(b, "Solid side panels", "100 lets nothing through.", "sidebarOpacity", 40, 100, 2);
+            slide(b, "Solid boxes", "Callouts, tables and code.", "cardOpacity", 30, 98, 2);
+
+            const sides = this.columns(this.fold(el, "helpers", "Buttons and small helpers")), half = Math.ceil(THEME_HELPERS.length / 2);
+            THEME_HELPERS.forEach(([cls, name, desc], i) => {
+                new Setting(sides[i < half ? 0 : 1]).setName(name).setDesc(desc).addToggle((g) => {
+                    g.setValue(t.helpers.includes(cls)).onChange((v) => { t.helpers = t.helpers.filter((c) => c !== cls).concat(v ? cls : []); apply(); });
+                });
+            });
+            slide(sides[1], "Calendar size", "", "calendarZoom", 80, 160, 5);
+        }
+        const foot = el.createDiv({ cls: "vaultscape-chips" });
+        this.chip(foot, "Reset", () => { Object.assign(t, THEME_STUDIO_DEFAULTS, { enabled: true, helpers: [] }); apply(); this.controls(); });
+        this.chip(foot, "Copy as CSS", () => {
+            void navigator.clipboard?.writeText(buildStandaloneSnippet(t, this.app.vault.configDir));
+            new Notice("Vaultscape: copied. You can use it as a CSS snippet.");
+        }, "copy").title = "For a CSS snippet that also works without this plugin.";
     }
 }

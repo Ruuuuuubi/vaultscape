@@ -1,9 +1,9 @@
 {
 	"id": "vaultscape",
 	"name": "Vaultscape",
-	"version": "1.2.0",
+	"version": "2.0.0",
 	"minAppVersion": "1.8.7",
-	"description": "Set a scene behind your notes: 77 moving styles such as a black hole, a fjord or a town at night, or your own pictures and videos, all with their own sliders.",
+	"description": "Slow, moving pictures behind your notes. Choose from 123 drawn styles, or use your own pictures and videos. The text stays easy to read.",
 	"author": "Ruuuuuubi",
 	"authorUrl": "https://github.com/Ruuuuuubi",
 	"isDesktopOnly": false

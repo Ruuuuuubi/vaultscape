@@ -120,7 +120,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float N = kp[5], gl = length(vec2(Sx.x, Sy.x) - S.x);
     float line = N > 0.5 ? contour(S.x * N, max(gl * N, 0.02)) * smoothstep(0.75, 0.30, gl * N) * smoothstep(0.003, 0.018, gl * N) : 0.0;
     float gf = length(vec2(Sx.y, Sy.y) - S.y) * 5.0;
-    float fr = pow(sin(3.14159 * S.y * 5.0), 2.0) * smoothstep(0.7, 0.2, gf);
+    float fr = pow2(sin(3.14159 * S.y * 5.0)) * smoothstep(0.7, 0.2, gf);
     float bn = N > 0.5 ? mix(n, (floor(S.x * N) + 0.5) / N / top, 0.75) : n, far = load * sqrt(max(1.0 - kp[4] + kp[4] * kp[4], 0.0)) / top;
     float shade = pow(clamp((bn - far * 0.92) / (1.0 - far * 0.92), 0.0, 1.0), 0.45), low = smoothstep(far * 0.95, 0.0, bn) * kp[6];
     g = (0.95 * shade * kp[6] + 0.62 * line * (0.45 + 0.55 * smoothstep(0.1, 0.6, n)) + 0.55 * fr * kp[7] * (0.35 + 0.65 * smoothstep(0.05, 0.5, n))) * out_;
@@ -242,7 +242,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float far_ = smoothstep(27.0, 6.0, x), wake = smoothstep(0.2, 1.4, x);
     // Dye from each side of the bar. The two sides get different light.
     float w = 0.17 + 0.012 * max(x, 0.0);
-    float top = exp(-pow((s - 0.40) / w, 2.0)), bot = exp(-pow((s + 0.40) / w, 2.0)), core = exp(-s * s / 0.05);
+    float top = exp(-pow2((s - 0.40) / w)), bot = exp(-pow2((s + 0.40) / w)), core = exp(-s * s / 0.05);
     float on = smoothstep(-0.55, 0.1, x);
     float tex = 0.72 + 0.45 * noise(vec2(s * 9.0, x * 0.7 - CLK * 1.5));
     float dye = on * far_ * kp[4] * tex;
@@ -255,7 +255,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     ink = 0.35 * wake * far_ * (1.0 - clamp(top + bot + core, 0.0, 1.0)) * smoothstep(1.6, 0.4, abs(s));
     // The bar, as a turned steel section.
     float bar = smoothstep(0.5 + 0.8 * u / D_, 0.5 - 0.8 * u / D_, r), ed = smoothstep(0.5 - 3.0 * u / D_, 0.5 - 1.0 * u / D_, r);
-    float bl = 0.15 + 0.25 * pow(clamp(0.5 + 0.5 * dot(p / max(length(p), 1e-4), vec2(-0.6, 0.8)), 0.0, 1.0), 2.0) * r * 2.0 + 0.45 * ed;
+    float bl = 0.15 + 0.25 * pow2(clamp(0.5 + 0.5 * dot(p / max(length(p), 1e-4), vec2(-0.6, 0.8)), 0.0, 1.0)) * r * 2.0 + 0.45 * ed;
     g = mix(g, bl, bar); a = mix(a, 0.15 + 0.6 * ed, bar); hot *= 1.0 - bar; ink = mix(ink, 0.45 * (1.0 - ed), bar);
 }
 `;
@@ -302,17 +302,24 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         float mesh_ = max((1.0 - smoothstep(0.3, 1.2, md.x / gx)) * smoothstep(0.45, 0.12, gx), (1.0 - smoothstep(0.3, 1.2, md.y / gy)) * smoothstep(0.45, 0.12, gy));
         // The outline: the edges stay straight, as on a simple support.
         float rim = max(1.0 - smoothstep(0.8, 2.2, (0.5 * LL - abs(p.x)) * 0.5 * nc / gx), 1.0 - smoothstep(0.8, 2.2, (1.0 - abs(p.y)) * 0.5 * nc / gy));
-        vec3 Ld = normalize(vec3(-0.55, 0.45, 0.75)), hv = normalize(Ld - fw);
-        float dif = max(dot(n, Ld), 0.0), sp = pow(max(dot(n, hv), 0.0), 26.0);
-        g = (0.06 + 0.44 * dif + 0.22 * abs(w)) * (1.0 - 0.5 * under) + 0.20 * mesh_ + 0.22 * sp + 0.35 * rim;
-        a = clamp(smoothstep(0.75 * peak - 0.35, 0.75 * peak + 0.45, abs(w)) + 0.20 * mesh_ + 0.3 * rim, 0.0, 1.0);
-        hot = 0.28 * sp + 0.40 * smoothstep(0.55, 1.0, w) * dif;
+        vec3 Ld = normalize(vec3(-0.55, 0.45, 0.75)), hv = normalize(Ld - fw), rf = reflect(fw, n);
+        // Brushed steel: two long lamps show in it, stretched across the direction of the brush.
+        float brush = 0.6 * vn(vec2(p.x * 2.0, p.y * 90.0)) + 0.4 * vn(vec2(p.x * 5.0 + 3.0, p.y * 230.0)) - 0.5, dif = max(dot(n, Ld), 0.0);
+        float l1 = exp(-pow2((rf.x + 0.42) / 0.20)) * smoothstep(0.1, 0.6, rf.z), l2 = exp(-pow2((rf.x - 0.55) / 0.12)) * smoothstep(0.1, 0.6, rf.z), room = 0.5 + 0.5 * rf.z;
+        g = (0.10 + 0.20 * dif + 0.12 * room + 0.34 * l1 + 0.20 * l2 + 0.26 * w * n.z) * (1.0 + 0.07 * brush) * (1.0 - 0.55 * under) + 0.10 * mesh_ + 0.22 * rim;
+        a = clamp(smoothstep(0.75 * peak - 0.35, 0.75 * peak + 0.55, abs(w)) * 0.95 + 0.10 * mesh_, 0.0, 1.0);
+        hot = 0.50 * l1 * l1 + 0.40 * l2 + 0.25 * rim; wh = 0.85;
         ink = 0.6 * (1.0 - smoothstep(0.05, 0.35, g));
     } else {
         // A soft shadow on the floor below the plate.
         vec3 f = ro + fw * ((-0.55 - ro.z) / fw.z);
         vec2 o = max(abs(f.xy) - vec2(0.5 * LL, 1.0) + 0.25, 0.0);
         g = 0.02; ink = 0.50 * exp(-6.0 * dot(o, o));
+        // The thickness of the plate, on the two sides that look at us.
+        float th = 0.045; vec2 sg = vec2(fw.x > 0.0 ? -1.0 : 1.0, fw.y > 0.0 ? -1.0 : 1.0);
+        vec3 e1 = ro + fw * ((sg.y - ro.y) / fw.y), e2 = ro + fw * ((sg.x * 0.5 * LL - ro.x) / fw.x);
+        float s1 = step(abs(e1.x), 0.5 * LL) * step(e1.z, 0.004) * smoothstep(-th - u, -th + u, e1.z), s2 = step(abs(e2.y), 1.0) * step(e2.z, 0.004) * smoothstep(-th - u, -th + u, e2.z);
+        float sd = max(s1, s2), ln2 = s1 > s2 ? e1.z : e2.z; g = mix(g, (s1 > s2 ? 0.34 : 0.20) + 0.25 * smoothstep(-0.012, 0.0, ln2), sd); a = mix(a, 0.35, sd); ink *= 1.0 - sd; hot = 0.25 * sd * smoothstep(-0.012, 0.0, ln2);
     }
 }
 `;
@@ -363,7 +370,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 export const PULSAR_FIELD = `
 float pulse(float x, float i) {
     float w = kp[2], e = exp(-pow(abs(x) / w, 3.0)), h = 0.0, T = 0.10 * t;
-    h += 0.55 * pow(noise(vec2(x * 5.0 + 9.0 * hash(vec2(i, 1.0)), i * 0.73 + T)), 2.0);
+    h += 0.55 * pow2(noise(vec2(x * 5.0 + 9.0 * hash(vec2(i, 1.0)), i * 0.73 + T)));
     h += 0.75 * pow(noise(vec2(x * 13.0 + 5.0 * hash(vec2(i, 4.0)), i * 1.31 - T)), 3.0);
     h += 0.16 * kp[3] * noise(vec2(x * 60.0, i * 2.7 + 2.0 * T));
     return h * e + 0.012 * kp[3] * noise(vec2(x * 90.0, i * 3.3 + 3.0 * T));
@@ -470,8 +477,8 @@ export const BRIDGE_FIELD = `
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float u = 1.0 / ref.y, wd = ref.x / ref.y; vec2 q = rp / ref.y; float W = 0.80, y0 = q.y - W, wet = step(0.0, y0), dm = 1.0;
     if (y0 > 0.0) { float z = 0.05 / (y0 + 0.015); q.x += (vn(vec2(q.x * 8.0, z * 30.0 + 0.5 * t)) - 0.5) * (0.006 + 0.09 * y0); q.y = W - y0 * 1.15 + (vn(vec2(q.x * 5.0, z * 36.0 - 0.4 * t)) - 0.5) * 0.12 * y0; dm = 0.55 * exp(-y0 * 1.6); }
-    float sx = 0.5 + 0.30 * (kp[5] - 0.5) * 2.0, low = exp(-(W - q.y) * 3.4); vec2 mo = q - vec2(sx * wd, 0.40); float ml = length(mo), halo = exp(-ml * 3.2), disc = smoothstep(0.055 + u, 0.055 - u, ml);
-    g = 0.04 + 0.22 * low + 0.30 * halo + sky(q, u, 0.35) * (1.0 - low) * smoothstep(0.55, 0.1, q.y); a = 0.55 * low + 0.7 * halo; ink = 0.35 * (1.0 - low) * (1.0 - halo); g = mix(g, 0.92, disc); a = max(a, disc); hot = 0.5 * disc;
+    float sx = 0.5 + 0.30 * (kp[5] - 0.5) * 2.0, low = exp(-(W - q.y) * 3.4); vec2 mo = q - vec2(sx * wd, 0.40); float mt, ml = length(mo), halo = exp(-ml * 3.2), disc = moonDisc(mo, 0.060, u, mt);
+    g = 0.04 + 0.22 * low + 0.30 * halo + sky(q, u, 0.35) * (1.0 - low) * smoothstep(0.55, 0.1, q.y); a = 0.55 * low + 0.7 * halo; ink = 0.35 * (1.0 - low) * (1.0 - halo); g = mix(g, 0.92 * mt, disc); a = max(a, disc); hot = 0.5 * disc;
     for (int i = 0; i < 2; i++) { float f = float(i), top = W - mix(0.115, 0.055, f) - 0.16 * (fbv(vec2(q.x * mix(1.7, 2.6, f) + 7.0 * f, 2.0)) - 0.42), h = smoothstep(-u, u, q.y - top); g = mix(g, mix(0.17, 0.10, f) + 0.10 * low, h); a = mix(a, 0.35, h); hot *= 1.0 - h; ink = mix(ink, 0.25 + 0.25 * f, h); }
     float ms = kp[3] * smoothstep(0.30, 0.95, fbv(vec2(q.x * 1.3 - 0.014 * t, q.y * 5.0 + 0.006 * t))) * exp(-abs(q.y - W + 0.05) * 5.5); g = mix(g, 0.46, 0.8 * ms); a = mix(a, 0.6, 0.6 * ms); ink *= 1.0 - ms;
     // The bridge, from the side.
@@ -553,7 +560,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
             vec2 v = B - A; float len = length(v), on = 1.0 - smoothstep(0.55 + 0.75 * kp[2], 0.75 + 0.95 * kp[2], len); if (on <= 0.0) continue;
             float m = clamp(dot(s - A, v) / dot(v, v), 0.0, 1.0), d = length(s - A - v * m), ln_ = 1.0 - smoothstep(0.35 * u, 0.35 * u + 1.2 * u, d), hh = h3(mod(floor(A) + floor(B), 251.0) + 0.7);
             // A small light that runs along some of the lines.
-            float ru = fract(0.16 * t * kp[4] + 9.0 * hh), sg = Z == 0 ? 0.0 : kp[3] * step(hh, 0.45) * exp(-pow((m - ru) * len / 0.07, 2.0)) * exp(-d * d / (0.0009 + 3.0 * u * u)) * smoothstep(0.0, 0.1, ru) * smoothstep(1.0, 0.9, ru);
+            float ru = fract(0.16 * t * kp[4] + 9.0 * hh), sg = Z == 0 ? 0.0 : kp[3] * step(hh, 0.45) * exp(-pow2((m - ru) * len / 0.07)) * exp(-d * d / (0.0009 + 3.0 * u * u)) * smoothstep(0.0, 0.1, ru) * smoothstep(1.0, 0.9, ru);
             g += al * (0.34 * on * ln_ + 0.8 * sg * on); a = max(a, al * on * max(0.65 * ln_, sg)); hot = max(hot, al * 0.6 * sg * on);
         }
         for (int k = 0; k < 9; k++) {
@@ -577,16 +584,192 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
         // The steps between the strands, two colours each.
         for (int i = -1; i <= 1; i++) {
             float x = (id + float(i)) * st, ph = x * k + T, yy = R * sin(ph), dp = cos(ph), rw = 0.0085 * kp[3] * sc * (1.0 + 0.0 * dp), in_r = smoothstep(rw + sf, rw - sf, abs(q.x - x)) * smoothstep(abs(yy) + sf, abs(yy) - sf, abs(q.y)), half_ = step(0.0, q.y * yy), z = 0.5 + 0.5 * dp * (half_ * 2.0 - 1.0);
-            float tone = 0.20 + 0.38 * z; g = mix(g, tone * (0.75 + 0.25 * sqrt(max(1.0 - pow((q.x - x) / rw, 2.0), 0.0))), in_r * al); a = mix(a, half_ * 0.85, in_r * al); ink *= 1.0 - in_r * al;
+            float tone = 0.20 + 0.38 * z; g = mix(g, tone * (0.75 + 0.25 * sqrt(max(1.0 - pow2((q.x - x) / rw), 0.0))), in_r * al); a = mix(a, half_ * 0.85, in_r * al); ink *= 1.0 - in_r * al;
         }
         // The strand behind comes first, then the one in front.
         float ph = q.x * k + T, f0 = cos(ph) > 0.0 ? -1.0 : 1.0;
         for (int i = 0; i < 2; i++) {
-            float s = i == 0 ? f0 : -f0, yy = s * R * sin(ph), dp = s * cos(ph), d = abs(q.y - yy) / sqrt(1.0 + pow(R * k * cos(ph), 2.0)), rw = 0.021 * kp[3] * sc * (1.0 + 0.28 * dp), in_s = smoothstep(rw + sf, rw - sf, d), rn = sqrt(max(1.0 - d * d / (rw * rw), 0.0)), z = 0.5 + 0.5 * dp;
+            float s = i == 0 ? f0 : -f0, yy = s * R * sin(ph), dp = s * cos(ph), d = abs(q.y - yy) / sqrt(1.0 + pow2(R * k * cos(ph))), rw = 0.021 * kp[3] * sc * (1.0 + 0.28 * dp), in_s = smoothstep(rw + sf, rw - sf, d), rn = sqrt(max(1.0 - d * d / (rw * rw), 0.0)), z = 0.5 + 0.5 * dp;
             float sp = pow(rn, 9.0) * z; g = mix(g, (0.20 + 0.60 * z) * (0.35 + 0.65 * rn), in_s * al); a = mix(a, s > 0.0 ? 0.95 : 0.25, in_s * al); hot = mix(hot, 0.45 * sp, in_s * al); ink = mix(ink, 0.35 * (1.0 - rn) * (1.0 - z), in_s * al);
             float gl = exp(-max(d - rw, 0.0) * 40.0 / sc) * 0.18 * z * (1.0 - in_s); g += gl * al; a = max(a, gl * 2.0 * al);
         }
     }
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* ---- Added in version 2.0.0 ---- */
+/* Astrolabe: antique astronomical brass instrument with stereographic altitude
+ * arcs, off-centre rotating ecliptic ring, star pointers and graduated rim. */
+export const ASTROLABE_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], 0.0) / max(kp[2], 0.08);
+    float u = 1.0 / (max(kp[2], 0.08) * unit());
+    float r = length(q), th = atan(q.y, q.x), T = t * kp[3];
+    float w = lw() * u;
+    float bg = exp(-r * 1.9) * 0.12;
+    g = 0.02 + bg; a = 0.35 * bg; ink = 0.40 * (1.0 - bg); hot = 0.0;
+
+    // Outer graduated degree rim (mater).
+    float rimOuter = smoothstep(0.06 + u, 0.05, abs(r - 0.96));
+    float rimLine = max(ln((r - 1.02) / u, 1.4 * lw()), ln((r - 0.90) / u, 1.2 * lw()));
+    float ticks = ln(abs(fract(th * 72.0 / 6.28318 + 0.5) - 0.5) * 6.28318 / 72.0 * r / u, 0.85 * lw()) * step(0.91, r) * step(r, 1.01) * kp[5];
+    float majTicks = ln(abs(fract(th * 12.0 / 6.28318 + 0.5) - 0.5) * 6.28318 / 12.0 * r / u, 1.3 * lw()) * step(0.90, r) * step(r, 1.02) * kp[5];
+
+    // Stereographic climate plate (tympan) inside r < 0.90.
+    float tympan = 0.0;
+    if (r < 0.90 && kp[4] > 0.01) {
+        // Concentric tropics + stereographic altitude almucantars shifted upward.
+        tympan = max(ln((r - 0.62) / u, 0.8 * lw()), ln((r - 0.36) / u, 0.8 * lw()));
+        for (int i = 0; i < 6; i++) {
+            float fi = float(i);
+            float cy = 0.14 + 0.075 * fi, rad = 0.24 + 0.12 * fi;
+            tympan = max(tympan, ln((length(q - vec2(0.0, cy)) - rad) / u, 0.75 * lw()));
+        }
+        // Meridian & horizon crosshair.
+        tympan = max(tympan, max(ln(q.x / u, 0.7 * lw()), ln(q.y / u, 0.7 * lw())) * 0.65);
+        tympan *= kp[4] * 0.55;
+    }
+
+    // Rotating rete: off-centre ecliptic zodiac ring + star pointers + alidade rule.
+    vec2 qr = rot(0.14 * T) * q;
+    float rEc = length(qr - vec2(0.0, 0.17));
+    float ecliptic = smoothstep(0.036 + u, 0.026, abs(rEc - 0.48));
+    float ecBorder = max(ln((rEc - 0.515) / u, 1.1 * lw()), ln((rEc - 0.445) / u, 1.1 * lw()));
+    float ecTicks = ln(abs(fract(atan(qr.y - 0.17, qr.x) * 12.0 / 6.28318 + 0.5) - 0.5) * 6.28318 / 12.0 * rEc / u, 0.9 * lw()) * ecliptic;
+    // Counter-rotating sighting bar (alidade) across the diameter.
+    vec2 qa = rot(-0.08 * T + 0.6) * q;
+    float rule = smoothstep(0.018 + u, 0.012, abs(qa.y)) * smoothstep(0.92 + u, 0.90, abs(qa.x));
+    float pin = smoothstep(0.045 + u, 0.038, r);
+
+    float sheen = 0.55 + 0.45 * kp[6] * pow2(abs(cos(th - 0.7 + 0.08 * T)));
+    float metal = clamp(max(max(rimLine, max(ticks * 0.7, majTicks)), max(ecliptic * 0.55 + ecBorder + ecTicks * 0.7, max(rule * 0.75, pin))), 0.0, 1.0);
+    g += (0.20 * rimOuter + 0.78 * metal + tympan) * sheen;
+    a = max(a, clamp((0.75 * metal + 0.55 * tympan + 0.35 * rimOuter) * sheen, 0.0, 1.0));
+    hot = clamp(0.55 * metal * smoothstep(0.7, 1.0, sheen) + 0.35 * pin, 0.0, 1.0);
+    ink *= 1.0 - clamp(metal + tympan, 0.0, 1.0);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Wave interference: physics ripple tank with multiple coherent moving point
+ * sources producing luminous constructive & destructive interference patterns. */
+export const INTERFERENCE_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y;
+    vec2 q = (rp - 0.5 * ref) / ref.y;
+    float T = t * kp[2] * 0.24;
+    float N = floor(kp[0] + 0.5), k = 6.28318 * kp[1];
+    float sum = 0.0, srcGlow = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i); if (fi >= N) break;
+        float an = 6.28318 * fi / max(N, 1.0) + 0.14 * T * kp[5];
+        float rad = (0.22 + 0.12 * sin(0.21 * T * kp[5] + fi * 1.7)) * (N > 1.5 ? 1.0 : 0.0);
+        vec2 c = rad * vec2(cos(an), sin(an));
+        float d = length(q - c);
+        sum += cos(d * k - 1.6 * T) / sqrt(1.0 + d * 2.5);
+        srcGlow = max(srcGlow, exp(-d * d * 700.0) + 0.25 * exp(-d * 24.0));
+    }
+    float v = sum / max(sqrt(N), 1.0);
+    float pos = smoothstep(-0.2, 1.1, v * kp[3]);
+    float crest = kp[4] * (1.0 - smoothstep(0.02, 0.12, abs(v)));
+    float high = pow2(max(v, 0.0)) * kp[3];
+    g = 0.03 + 0.58 * pos + 0.35 * crest + 0.85 * srcGlow;
+    a = clamp(0.75 * pos + 0.85 * crest + srcGlow, 0.0, 1.0);
+    c2 = clamp(smoothstep(0.1, -0.95, v * kp[3]) * 0.72, 0.0, 1.0);
+    hot = clamp(0.45 * high + 0.85 * srcGlow, 0.0, 1.0);
+    ink = 0.55 * smoothstep(0.1, -0.9, v);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Strange attractor: luminous chaotic phase-space ribbons spiraling gracefully
+ * around dual butterfly wings. */
+export const ATTRACTOR_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], kp[6]) / max(kp[2], 0.08);
+    float u = 1.0 / (max(kp[2], 0.08) * unit());
+    float T = t * kp[4];
+    float bg = exp(-dot(q, q) * 1.1) * 0.14;
+    g = 0.02 + bg; a = 0.38 * bg; ink = 0.42 * (1.0 - bg); hot = 0.0;
+
+    // Continuous seamless butterfly phase-space ribbons circling both chaotic wings.
+    float N = floor(kp[3] + 0.5);
+    float acc = 0.0, col = 0.0, hi = 0.0;
+    for (int lobe = 0; lobe < 2; lobe++) {
+        float sg = lobe == 0 ? 1.0 : -1.0;
+        vec2 c = vec2(sg * 0.46, 0.04 * sg);
+        vec2 d = (q - c) * vec2(0.95, 1.25);
+        float r = length(d), th = atan(d.y, d.x);
+        for (int i = 0; i < 12; i++) {
+            float fi = float(i); if (fi >= N) break;
+            float k = (fi + 0.5) / max(N, 1.0);
+            float R0 = mix(0.12, 0.72, k) * (1.0 + 0.14 * cos(th * 2.0 - sg * 0.7 + 0.16 * T));
+            float dr = abs(r - R0);
+            // Smooth periodic pulse along each loop with zero branch-cut seam.
+            float wave = 0.5 + 0.5 * cos(sg * th - 0.85 * T * (0.7 + 0.45 * k) + 2.3 * fi);
+            float pulse = pow(wave, 2.4);
+            float w = 0.003 + 1.1 * u;
+            float line = (1.0 - smoothstep(w, w + 1.4 * u, dr)) * (0.24 + 0.76 * pulse);
+            float gl = exp(-dr / (0.025 * kp[5] + 0.004)) * 0.24 * kp[5] * (0.28 + 0.72 * pulse);
+            acc += line * 0.55 + gl;
+            col = max(col, clamp(line + gl * 1.5, 0.0, 1.0));
+            hi = max(hi, line * smoothstep(0.72, 1.0, pulse) * 0.80);
+        }
+    }
+    g += 0.90 * (1.0 - exp(-1.5 * acc));
+    a = max(a, col);
+    hot = hi;
+    ink *= 1.0 - clamp(acc, 0.0, 1.0);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Drafting grid (Blueprint): crisp architectural CAD drafting sheet with
+ * millimeter/centimeter coordinate lines, sweeping construction arcs and compass marks. */
+export const BLUEPRINT_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y;
+    vec2 q = (rp - 0.5 * ref) / ref.y;
+    float T = t * kp[3];
+    float sc = kp[0], w = lw() * kp[4];
+
+    // Fine millimeter grid + major centimeter grid.
+    vec2 gMaj = abs(fract(q * sc + 0.5) - 0.5) / sc;
+    vec2 gMin = abs(fract(q * sc * 5.0 + 0.5) - 0.5) / (sc * 5.0);
+    float maj = max(ln(gMaj.x / u, w * 1.15), ln(gMaj.y / u, w * 1.15));
+    float minL = max(ln(gMin.x / u, w * 0.7), ln(gMin.y / u, w * 0.7));
+    float grid = clamp(0.45 * maj + 0.14 * minL, 0.0, 1.0) * kp[5];
+
+    // Architectural construction arcs & sweeping compass circle.
+    float arcs = 0.0;
+    if (kp[1] > 0.01) {
+        vec2 c1 = vec2(0.25 * sin(0.09 * T), 0.14 * cos(0.07 * T));
+        float r1 = length(q - c1);
+        float a1 = atan(q.y - c1.y, q.x - c1.x);
+        float dash = step(0.35, fract(a1 * 18.0 / 6.28318));
+        arcs = max(arcs, ln((r1 - 0.34) / u, w * 1.1) * (0.4 + 0.6 * dash));
+        arcs = max(arcs, ln((r1 - 0.52) / u, w * 0.85) * 0.55);
+        arcs = max(arcs, ln((length(q + c1 * 0.8) - 0.24) / u, w * 0.95) * 0.75);
+        // Diagonal 45-degree construction ray.
+        arcs = max(arcs, ln((q.x - q.y - c1.x + c1.y) * 0.7071 / u, w * 0.75) * 0.40);
+        arcs *= kp[1];
+    }
+
+    // Precision crosshair registration marks at major grid intersections.
+    float marks = 0.0;
+    if (kp[2] > 0.01) {
+        vec2 cell = fract(q * sc + 0.5) - 0.5;
+        float hBar = ln(cell.y / sc / u, w * 1.1) * step(abs(cell.x), 0.09);
+        float vBar = ln(cell.x / sc / u, w * 1.1) * step(abs(cell.y), 0.09);
+        marks = max(hBar, vBar) * 0.65 * kp[2];
+    }
+
+    float sweep = 0.65 + 0.35 * sin(q.x * 2.2 - q.y * 1.6 - 0.35 * T);
+    g = 0.04 + (grid + 0.78 * arcs + marks) * sweep;
+    a = clamp((0.68 * grid + 0.95 * arcs + 0.80 * marks) * sweep, 0.0, 1.0);
+    hot = 0.38 * arcs * sweep + 0.25 * marks;
+    ink = 0.45 * (1.0 - clamp(grid + arcs + marks, 0.0, 1.0));
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
 `;

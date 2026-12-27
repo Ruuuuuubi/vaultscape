@@ -1,5 +1,7 @@
+import { CIRCADIAN_DEFAULTS, type CircadianSlot } from "./colors";
 import { kindOf } from "./styles/own";
 import { rowsOf } from "./styles/params";
+import { readThemeStudio, THEME_STUDIO_DEFAULTS, type ThemeStudioConfig } from "./theme-studio";
 
 /* The values that each style keeps for itself. */
 export interface StyleValues {
@@ -22,30 +24,61 @@ export interface TopoValues {
     topoLines: number;   // line brightness, percent
 }
 
+/* Automatic style rule for a folder or tag. */
+export interface SceneRule {
+    kind: "folder" | "tag";
+    match: string;
+    style: string;
+}
+
 /* The values that all styles share. */
 export interface SharedValues {
     bgEnabled: boolean;
-    bgStyle: string;     // see STYLES
-    bgDim: number;       // calms the middle of the pane behind the text, percent
-    bgSide: number;      // how strong it is over the side panels, 0 = off, percent
+    bgStyle: string;        // see STYLES
+    bgDim: number;          // calms the middle of the pane behind the text, percent
+    bgSide: number;         // how strong it is over the side panels, 0 = off, percent
     bgPhoneMotion: boolean;
-    bgAlways: boolean;   // true: also move while another window is in front
-    bgDither: boolean;   // draw each style in dots
+    bgAlways: boolean;      // true: also move while another window is in front
+    bgDither: boolean;      // draw each style in dots
     bgDitherMode: string;   // the dot pattern, see DITHER_MODES
-    bgContrast: boolean; // a second colour, opposite the accent on the colour wheel
-    bgRibW: number;      // Fluted glass: the width of one glass rib, screen pixels
-    bgSpeedAll: number;  // percent of each style's own speed
-    bgZoom: number;      // percent of each style's own zoom, only the older styles
-    bgPower: string;     // power saving: "off", "battery" (only on battery) or "on"
-    bgIdle: number;      // minutes without use of Obsidian until the picture stands still, 0 = never
-    bgVis: number;       // visibility of every style, 0 is the plain page
-    bgFps: number;       // pictures per second
-    bgDark: number;      // makes the whole picture darker, percent
-    bgDarkText: number;  // darker behind the text, percent
-    bgTextW: number;     // the width of the part behind the text, percent of the text column
-    bgEdge: number;      // darker to the sides and corners of the page, percent
-    bgSideDark: number;  // darker side panels, percent
-    bgFolder: string;    // the vault folder with your own pictures and videos
+    bgContrast: boolean;    // legacy toggle kept synced with bgHarmony !== "off"
+    bgHarmony: string;      // colour harmony mode: off, complement, analogous, split, triadic, aurora, custom
+    bgTint2: string;        // custom second colour for harmony === "custom"
+    bgGrain: number;        // subtle film grain, 0..100
+    bgReact: string;        // pointer reaction: off, glow, parallax, both
+    bgReactStrength: number;// strength of pointer reaction, 0..100
+    bgAtmos: string;        // universal living atmosphere overlay: off, fireflies, rain, snow, stars, sunbeams, scanlines, bloom
+    bgAtmosStrength: number;// atmosphere overlay strength, 0..100
+    bgBlendStyle: string;   // optional second style composited over the base scene ("" = off)
+    bgBlendMode: string;    // CSS mix-blend-mode for Dual-Shader Scene Composer
+    bgBlendMix: number;     // blend layer opacity, 0..100
+    bgAstroSync: boolean;   // zero-network local solar/lunar sky sync
+    bgAstroLat: number;     // latitude for astronomical sky sync (-89..89)
+    bgAstroLon: number;     // longitude for astronomical sky sync (-180..180)
+    bgAstroTint: boolean;   // subtly shift accent toward real twilight/golden-hour hue
+    bgFocusMin: number;     // Focus / Pomodoro work block minutes
+    bgBreakMin: number;     // Focus / Pomodoro break minutes
+    bgFocusStyle: string;   // ring, shift, both
+    bgPulse: boolean;       // gentle ambient typing-flow glow pulse while writing
+    bgCircadian: boolean;   // automatically match scene to time of day
+    bgFade: boolean;        // smooth cross-fade when switching styles
+    bgFrontmatter: boolean; // honour `vaultscape:` frontmatter property on the active note
+    bgRotate: number;       // auto-rotate interval in minutes (0 = off)
+    bgRotateFrom: string;   // pool for auto-rotate: favorites, group, all, own
+    bgStatusBar: boolean;   // show compact style switcher pill in status bar
+    bgRibW: number;         // Fluted glass: the width of one glass rib, screen pixels
+    bgSpeedAll: number;     // percent of each style's own speed
+    bgZoom: number;         // percent of each style's own zoom, only the older styles
+    bgPower: string;        // power saving: "off", "battery" (only on battery) or "on"
+    bgIdle: number;         // minutes without use of Obsidian until the picture stands still, 0 = never
+    bgVis: number;          // visibility of every style: 0 is the plain page, above 100 is brighter than normal
+    bgFps: number;          // pictures per second
+    bgDark: number;         // makes the whole picture darker, percent
+    bgDarkText: number;     // darker behind the text, percent
+    bgTextW: number;        // the width of the part behind the text, percent of the text column
+    bgEdge: number;         // darker to the sides and corners of the page, percent
+    bgSideDark: number;     // darker side panels, percent
+    bgFolder: string;       // the vault folder with your own pictures and videos
 }
 
 /* A look that you saved: the sliders p and the other values k. */
@@ -62,6 +95,10 @@ export interface VaultscapeSettings extends StyleValues, TopoValues, SharedValue
     bgSaved: Record<string, Partial<StyleValues>>;
     bgParams: Record<string, (number | null)[]>;   // the own sliders of each style
     bgLooks: Record<string, OwnLook[]>;
+    bgFavorites: string[];
+    bgRules: SceneRule[];
+    bgCircadianSlots: Record<CircadianSlot, string>;
+    bgTheme: ThemeStudioConfig;
 }
 
 type KeysOf<T> = { [K in keyof VaultscapeSettings]: VaultscapeSettings[K] extends T ? K : never }[keyof VaultscapeSettings];
@@ -91,6 +128,30 @@ export const DEFAULTS: VaultscapeSettings = {
     bgDither: false,
     bgDitherMode: "bayer4",
     bgContrast: false,
+    bgHarmony: "off",
+    bgTint2: "#e6b566",
+    bgGrain: 0,
+    bgReact: "off",
+    bgReactStrength: 45,
+    bgAtmos: "off",
+    bgAtmosStrength: 55,
+    bgBlendStyle: "",
+    bgBlendMode: "screen",
+    bgBlendMix: 45,
+    bgAstroSync: false,
+    bgAstroLat: 51.51,
+    bgAstroLon: -0.13,
+    bgAstroTint: true,
+    bgFocusMin: 25,
+    bgBreakMin: 5,
+    bgFocusStyle: "both",
+    bgPulse: false,
+    bgCircadian: false,
+    bgFade: true,
+    bgFrontmatter: true,
+    bgRotate: 0,
+    bgRotateFrom: "favorites",
+    bgStatusBar: false,
     bgRibW: 28,
     bgSpeedAll: 100,
     bgZoom: 100,
@@ -113,6 +174,10 @@ export const DEFAULTS: VaultscapeSettings = {
     bgSaved: {},
     bgParams: {},
     bgLooks: {},
+    bgFavorites: [],
+    bgRules: [],
+    bgCircadianSlots: { ...CIRCADIAN_DEFAULTS },
+    bgTheme: { ...THEME_STUDIO_DEFAULTS, helpers: [] },
 };
 
 export const STYLE_KEYS = ["bgDot", "bgBright", "bgGreen", "bgSpeed", "bgDensity", "bgPeak", "bgTint"] as const;
@@ -130,24 +195,64 @@ const STYLE_DEFAULTS: Record<string, Partial<StyleValues>> = {
     mesh: { bgDot: 2, bgSpeed: 20, bgDensity: 100, bgPeak: 40 },
     fluted: { bgDot: 2, bgSpeed: 20, bgDensity: 100, bgPeak: 40 },
     paper: { bgDot: 1, bgSpeed: 10, bgDensity: 100, bgPeak: 20 },
+    // Space (existing + new)
     hole: { ...NEW_LOOK, bgPeak: 70 }, galaxy: { ...NEW_LOOK, bgPeak: 65 }, planet: { ...NEW_LOOK, bgPeak: 55 },
-    eclipse: { ...NEW_LOOK, bgPeak: 50 }, grid: { ...NEW_LOOK, bgPeak: 60 }, fjord: { ...NEW_LOOK, bgPeak: 60, bgGreen: 50 },
-    snow: { ...NEW_LOOK, bgPeak: 15 }, rain: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50 }, caustics: { ...NEW_LOOK, bgPeak: 50, bgGreen: 50 },
-    ink: { ...NEW_LOOK, bgPeak: 50 }, pulsar: { ...NEW_LOOK, bgPeak: 45 }, magnet: { ...NEW_LOOK, bgPeak: 55 },
-    plate: { ...NEW_LOOK, bgPeak: 45 }, gears: { ...NEW_LOOK, bgPeak: 45 },
-    rope: { ...NEW_LOOK, bgPeak: 55, bgGreen: 50 }, stress: { ...NEW_LOOK, bgPeak: 30 }, harbour: { ...NEW_LOOK, bgPeak: 40 },
-    vinyl: { ...NEW_LOOK, bgPeak: 50 }, frost: { ...NEW_LOOK, bgPeak: 45, bgGreen: 45 }, sea: { ...NEW_LOOK, bgPeak: 50 }, moon: { ...NEW_LOOK, bgPeak: 60, bgGreen: 40, bgBright: 75 },
-    nebula: { ...NEW_LOOK, bgPeak: 45 }, embers: { ...NEW_LOOK, bgPeak: 40 }, glass: { ...NEW_LOOK, bgPeak: 45 },
-    fractal: { ...NEW_LOOK, bgPeak: 50 }, hex: { ...NEW_LOOK, bgPeak: 55 }, orbits: { ...NEW_LOOK, bgPeak: 50 },
-    horseshoe: { ...NEW_LOOK, bgPeak: 55 }, ringneb: { ...NEW_LOOK, bgPeak: 55 },
+    eclipse: { ...NEW_LOOK, bgPeak: 50 }, grid: { ...NEW_LOOK, bgPeak: 60 }, moon: { ...NEW_LOOK, bgPeak: 60, bgGreen: 40, bgBright: 75 },
+    nebula: { ...NEW_LOOK, bgPeak: 45 }, orbits: { ...NEW_LOOK, bgPeak: 50 }, horseshoe: { ...NEW_LOOK, bgPeak: 55 }, ringneb: { ...NEW_LOOK, bgPeak: 55 },
     comet: { ...NEW_LOOK, bgPeak: 45 }, sun: { ...NEW_LOOK, bgPeak: 40, bgTint: "#e6903c" }, earth: { ...NEW_LOOK, bgPeak: 40 }, warp: { ...NEW_LOOK, bgPeak: 50 },
-    storm: { ...NEW_LOOK, bgPeak: 45 }, forest: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50 }, jelly: { ...NEW_LOOK, bgPeak: 45 }, depth: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 },
-    lava: { ...NEW_LOOK, bgPeak: 40, bgTint: "#e0703c" }, dunes: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50, bgTint: "#e6b566" }, vortex: { ...NEW_LOOK, bgPeak: 45 }, buckle: { ...NEW_LOOK, bgPeak: 40 },
-    quasi: { ...NEW_LOOK, bgPeak: 45 }, retro: { ...NEW_LOOK, bgPeak: 35 },
-    meteors: { ...NEW_LOOK, bgPeak: 45 }, clouds: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 }, fireflies: { ...NEW_LOOK, bgPeak: 30 }, petals: { ...NEW_LOOK, bgPeak: 40 }, city: { ...NEW_LOOK, bgPeak: 40 },
-    circuit: { ...NEW_LOOK, bgPeak: 45 }, radar: { ...NEW_LOOK, bgPeak: 40 }, sound: { ...NEW_LOOK, bgPeak: 35 }, silk: { ...NEW_LOOK, bgPeak: 50 }, mosaic: { ...NEW_LOOK, bgPeak: 45 }, bokeh: { ...NEW_LOOK, bgPeak: 40 }, dotwave: { ...NEW_LOOK, bgPeak: 45 },
-    wormhole: { ...NEW_LOOK, bgPeak: 50 }, gwaves: { ...NEW_LOOK, bgPeak: 45 }, lighthouse: { ...NEW_LOOK, bgPeak: 45 }, koi: { ...NEW_LOOK, bgPeak: 45 }, balloons: { ...NEW_LOOK, bgPeak: 45 }, lanterns: { ...NEW_LOOK, bgPeak: 40 }, bubbles: { ...NEW_LOOK, bgPeak: 45 },
-    bridge: { ...NEW_LOOK, bgPeak: 45 }, turbines: { ...NEW_LOOK, bgPeak: 45 }, pendulum: { ...NEW_LOOK, bgPeak: 45 }, network: { ...NEW_LOOK, bgPeak: 45 }, helix: { ...NEW_LOOK, bgPeak: 45 }, guilloche: { ...NEW_LOOK, bgPeak: 45 }, paths: { ...NEW_LOOK, bgPeak: 50 },
+    meteors: { ...NEW_LOOK, bgPeak: 45 }, wormhole: { ...NEW_LOOK, bgPeak: 50 }, gwaves: { ...NEW_LOOK, bgPeak: 45 }, supernova: { ...NEW_LOOK, bgPeak: 48 },
+    constellation: { ...NEW_LOOK, bgPeak: 45 },
+    // Nature (existing + new)
+    fjord: { ...NEW_LOOK, bgPeak: 60, bgGreen: 50 }, snow: { ...NEW_LOOK, bgPeak: 15 }, rain: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50 },
+    caustics: { ...NEW_LOOK, bgPeak: 50, bgGreen: 50 }, frost: { ...NEW_LOOK, bgPeak: 45, bgGreen: 45 }, sea: { ...NEW_LOOK, bgPeak: 50 },
+    storm: { ...NEW_LOOK, bgPeak: 45 }, forest: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50 }, jelly: { ...NEW_LOOK, bgPeak: 45 },
+    depth: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 }, lava: { ...NEW_LOOK, bgPeak: 40, bgTint: "#e0703c" },
+    dunes: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50, bgTint: "#e6b566" }, clouds: { ...NEW_LOOK, bgPeak: 45, bgGreen: 55 },
+    fireflies: { ...NEW_LOOK, bgPeak: 30 }, petals: { ...NEW_LOOK, bgPeak: 40 }, koi: { ...NEW_LOOK, bgPeak: 45 }, bubbles: { ...NEW_LOOK, bgPeak: 45 }, waterfall: { ...NEW_LOOK, bgPeak: 45, bgGreen: 50 }, autumn: { ...NEW_LOOK, bgPeak: 42, bgTint: "#e0703c" },
+    dandelion: { ...NEW_LOOK, bgPeak: 45 },
+    // Places & Cozy (existing + new)
+    harbour: { ...NEW_LOOK, bgPeak: 40 }, embers: { ...NEW_LOOK, bgPeak: 40 }, glass: { ...NEW_LOOK, bgPeak: 45 },
+    city: { ...NEW_LOOK, bgPeak: 40 }, lighthouse: { ...NEW_LOOK, bgPeak: 45 }, balloons: { ...NEW_LOOK, bgPeak: 45 },
+    lanterns: { ...NEW_LOOK, bgPeak: 40 }, bridge: { ...NEW_LOOK, bgPeak: 45 },
+    fireplace: { ...NEW_LOOK, bgPeak: 42, bgTint: "#e0703c" }, candle: { ...NEW_LOOK, bgPeak: 42, bgTint: "#e6b566" },
+    torii: { ...NEW_LOOK, bgPeak: 45 }, cathedral: { ...NEW_LOOK, bgPeak: 46 },
+    campfire: { ...NEW_LOOK, bgPeak: 42 },
+    teahouse: { ...NEW_LOOK, bgPeak: 44, bgGreen: 52 },
+    // Calm & Focus (existing + new)
+    bokeh: { ...NEW_LOOK, bgPeak: 40 }, zengarden: { ...NEW_LOOK, bgPeak: 45, bgGreen: 45 }, incense: { ...NEW_LOOK, bgPeak: 45 },
+    lavalamp: { ...NEW_LOOK, bgPeak: 48 },
+    // Technical (existing + new)
+    pulsar: { ...NEW_LOOK, bgPeak: 45 }, magnet: { ...NEW_LOOK, bgPeak: 55 }, plate: { ...NEW_LOOK, bgPeak: 45 }, gears: { ...NEW_LOOK, bgPeak: 45 },
+    rope: { ...NEW_LOOK, bgPeak: 55, bgGreen: 50 }, stress: { ...NEW_LOOK, bgPeak: 30 }, vortex: { ...NEW_LOOK, bgPeak: 45 },
+    buckle: { ...NEW_LOOK, bgPeak: 40 }, circuit: { ...NEW_LOOK, bgPeak: 45 }, radar: { ...NEW_LOOK, bgPeak: 40 }, sound: { ...NEW_LOOK, bgPeak: 35 },
+    turbines: { ...NEW_LOOK, bgPeak: 45 }, pendulum: { ...NEW_LOOK, bgPeak: 45 }, network: { ...NEW_LOOK, bgPeak: 45 }, helix: { ...NEW_LOOK, bgPeak: 45 },
+    astrolabe: { ...NEW_LOOK, bgPeak: 45 }, interference: { ...NEW_LOOK, bgPeak: 46 },
+    attractor: { ...NEW_LOOK, bgPeak: 46 }, blueprint: { ...NEW_LOOK, bgPeak: 45 },
+    // Art & Craft (existing + new)
+    ink: { ...NEW_LOOK, bgPeak: 50 }, vinyl: { ...NEW_LOOK, bgPeak: 50 }, silk: { ...NEW_LOOK, bgPeak: 50 }, mosaic: { ...NEW_LOOK, bgPeak: 45 },
+    sumie: { ...NEW_LOOK, bgPeak: 45, bgGreen: 42 }, woodblock: { ...NEW_LOOK, bgPeak: 46 }, artdeco: { ...NEW_LOOK, bgPeak: 46, bgTint: "#e6b566" },
+    bauhaus: { ...NEW_LOOK, bgPeak: 46 }, origami: { ...NEW_LOOK, bgPeak: 46 },
+    // Digital & Retro (existing + new)
+    retro: { ...NEW_LOOK, bgPeak: 35 }, dotwave: { ...NEW_LOOK, bgPeak: 45 },
+    coderain: { ...NEW_LOOK, bgPeak: 45 }, wireterrain: { ...NEW_LOOK, bgPeak: 44 }, hud: { ...NEW_LOOK, bgPeak: 45 },
+    isocubes: { ...NEW_LOOK, bgPeak: 46 },
+    equalizer: { ...NEW_LOOK, bgPeak: 45 },
+    // Pattern & Geometry (existing + new)
+    fractal: { ...NEW_LOOK, bgPeak: 50 }, hex: { ...NEW_LOOK, bgPeak: 55 }, quasi: { ...NEW_LOOK, bgPeak: 45 },
+    guilloche: { ...NEW_LOOK, bgPeak: 45 }, paths: { ...NEW_LOOK, bgPeak: 50 }, sacred: { ...NEW_LOOK, bgPeak: 45 }, opart: { ...NEW_LOOK, bgPeak: 45 }, scales: { ...NEW_LOOK, bgPeak: 46 },
+    // Myth & Fantasy
+    ancientmap: { ...NEW_LOOK, bgPeak: 45, bgGreen: 52 },
+    // Minimal & Light
+    silkribbon: { ...NEW_LOOK, bgPeak: 48, bgBright: 54 }, monochrome: { ...NEW_LOOK, bgPeak: 46, bgBright: 54 },
+    eclipsearc: { ...NEW_LOOK, bgPeak: 46, bgBright: 56 }, dotmatrix: { ...NEW_LOOK, bgPeak: 46, bgBright: 54 },
+    // Scenic / Retro additions
+    trainwindow: { ...NEW_LOOK, bgPeak: 46 },
+    sakura: { ...NEW_LOOK, bgPeak: 48 }, whales: { ...NEW_LOOK, bgPeak: 46 },
+    // Nordic & Arctic
+    lofoten: { ...NEW_LOOK, bgPeak: 46 }, midnightsun: { ...NEW_LOOK, bgPeak: 48, bgTint: "#e6b566" }, auroracabin: { ...NEW_LOOK, bgPeak: 46 }, driftice: { ...NEW_LOOK, bgPeak: 46 },
+    // Engineering & CAD
+    cadtorus: { ...NEW_LOOK, bgPeak: 45 },
+    turbineflow: { ...NEW_LOOK, bgPeak: 46 }, bamboogrove: { ...NEW_LOOK, bgPeak: 46 },
 };
 
 /* All values that the style keeps, at their defaults. */
@@ -191,18 +296,46 @@ export function renameStyle(s: VaultscapeSettings, from: string, to: string): bo
         delete list[from];
         found = true;
     }
+    const fi = s.bgFavorites.indexOf(from);
+    if (fi >= 0) { s.bgFavorites[fi] = to; found = true; }
+    for (const r of s.bgRules) if (r.style === from) { r.style = to; found = true; }
+    for (const slot of Object.keys(s.bgCircadianSlots) as CircadianSlot[]) {
+        if (s.bgCircadianSlots[slot] === from) { s.bgCircadianSlots[slot] = to; found = true; }
+    }
     return found;
+}
+
+export function hasStyle(style: string): boolean {
+    return kindOf(style) in STYLE_DEFAULTS;
 }
 
 /* The settings from the disk, with a default for each missing value. */
 export function readSettings(data: unknown): VaultscapeSettings {
     const saved = (data ?? {}) as Partial<VaultscapeSettings>;
-    const s: VaultscapeSettings = { ...DEFAULTS, ...saved, bgSaved: { ...saved.bgSaved }, bgParams: { ...saved.bgParams }, bgLooks: { ...saved.bgLooks } };
+    const s: VaultscapeSettings = {
+        ...DEFAULTS,
+        ...saved,
+        bgSaved: { ...saved.bgSaved },
+        bgParams: { ...saved.bgParams },
+        bgLooks: { ...saved.bgLooks },
+        bgFavorites: Array.isArray(saved.bgFavorites) ? [...saved.bgFavorites] : [],
+        bgRules: Array.isArray(saved.bgRules) ? saved.bgRules.map((r) => ({ ...r })) : [],
+        bgCircadianSlots: { ...CIRCADIAN_DEFAULTS, ...(saved.bgCircadianSlots ?? {}) },
+        bgTheme: readThemeStudio(saved.bgTheme),
+    };
+    // Migrate legacy bgContrast boolean -> bgHarmony if bgHarmony was not yet saved.
+    if (saved.bgHarmony === undefined) s.bgHarmony = s.bgContrast ? "complement" : "off";
+    s.bgContrast = s.bgHarmony !== "off";
     // A new user starts with this style.
     if (!data) Object.assign(s, styleDefaults(FIRST_STYLE), { bgStyle: FIRST_STYLE });
     // Up to version 1.0.1 this went to 60 minutes.
     s.bgIdle = Math.min(MAX_IDLE, Math.max(0, Math.round(Number(s.bgIdle) || 0)));
     // A style that this version does not have.
+    const known = (st: unknown) => typeof st === "string" && (st === "off" || kindOf(st) in STYLE_DEFAULTS);
+    if (s.bgBlendStyle && !known(s.bgBlendStyle)) s.bgBlendStyle = "";
+    s.bgFavorites = s.bgFavorites.filter(known);
+    s.bgRules = s.bgRules.filter((r) => known(r.style));
+    for (const slot of Object.keys(CIRCADIAN_DEFAULTS) as CircadianSlot[]) if (!known(s.bgCircadianSlots[slot])) s.bgCircadianSlots[slot] = CIRCADIAN_DEFAULTS[slot];
     if (!(kindOf(s.bgStyle) in STYLE_DEFAULTS)) Object.assign(s, styleDefaults(DEFAULTS.bgStyle), { bgStyle: DEFAULTS.bgStyle });
     return s;
 }

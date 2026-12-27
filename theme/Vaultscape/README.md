@@ -1,0 +1,37 @@
+# Vaultscape theme
+
+A quiet dark and light theme for Obsidian. The parts of the window are separate cards, the icon bar is at the bottom, and the text comes first.
+
+It fits the Vaultscape plugin, but it also works without it. Without the plugin, the cards are solid.
+
+## Install
+
+1. Copy this folder to `.obsidian/themes/Vaultscape` in your vault. It must contain `manifest.json` and `theme.css`.
+2. Open **Settings > Appearance > Themes** and choose **Vaultscape**.
+
+## Change it
+
+There are two ways. Use one of them:
+
+- The Vaultscape plugin: **Settings > Vaultscape > Theme**.
+- The Style Settings plugin: **Vaultscape theme**.
+
+You can change the shade behind the text, the colours of the page and the headings, the cards, the borders and the place of the icon bar. The accent colour is the one of Obsidian, or your own.
+
+Under **Buttons and small helpers** there are more switches. All of them are off at first:
+
+- Side panel buttons at the bottom. The right one goes to the lower right corner.
+- One title in a note. Hides the file name when the note starts with its own heading 1.
+- Less space above the title. On a computer.
+- Small properties. More of them fit, also in the side panel.
+- Less space beside file lists. For the file list and the Notebook Navigator plugin.
+- Hide the buttons of the graph. They show when the mouse is there.
+- Show sizes while you change them. The width of a side panel, the height of a pane and the text size.
+- Small calendar. For the Calendar plugin.
+- Side panel as wide as the phone.
+
+Notes can use these classes in the property `cssclasses`: `wide`, `wide-page`, `no-padding`, `dashboard`, `cards`, `zen-reading`, `hide-title` and `no-title`. A callout `[!nav]` shows its links as one quiet row.
+
+## Licence
+
+MIT, the same as the plugin.

@@ -232,8 +232,8 @@ void field(vec2 rp, vec2 p, float px, out float g, out float a) {
     mesh((sp - 0.5 * ref) * px, L, A, C);
     meshShade(L, A, C, g, a);
     g *= 0.78 + 0.30 * sin(3.1416 * u);                       // round rib
-    g += 0.16 * exp(-pow((u - 0.22) / 0.06, 2.0));             // highlight
-    g *= 1.0 - 0.45 * kp[1] * exp(-pow(min(u, 1.0 - u) / 0.035, 2.0)); // groove
+    g += 0.16 * exp(-pow2((u - 0.22) / 0.06));             // highlight
+    g *= 1.0 - 0.45 * kp[1] * exp(-pow2(min(u, 1.0 - u) / 0.035)); // groove
     if (dith < 0.5) g += 0.03 * (h3(rp) - 0.5);
 }
 `;
@@ -289,7 +289,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     vec2 id = c + mg; float h = h3(id + 1.7), h2 = h3(id + 9.1), wd = ref.x / ref.y; vec2 lp = vec2(wd * (0.5 + 0.38 * sin(0.05 * t * kp[5] + 0.8)), 0.42 + 0.22 * cos(0.04 * t * kp[5]));
     float li = exp(-length(rp / ref.y - lp) * 1.5) * kp[3] + 0.16, lead = 1.0 - smoothstep(kp[2] - 0.7 * u, kp[2] + 0.7 * u, ed), gl = 0.75 + 0.35 * fbm(q * vec2(1.5, 5.0) + 9.0 * h) - 0.15 * exp(-(ed - kp[2]) / 0.05);
     g = (0.08 + 0.90 * li * (0.25 + 0.75 * h) * gl); a = clamp(smoothstep(peak - 0.55, peak + 0.35, h2 * 0.7 + 0.35 * li) * (0.45 + 0.8 * li), 0.0, 1.0); hot = 0.45 * smoothstep(0.55, 1.1, li * gl) * step(0.55, h);
-    float rim = exp(-pow((ed - kp[2] - 0.012) / 0.012, 2.0)) * li * kp[4]; g += 0.35 * rim; hot = max(hot, 0.3 * rim);
+    float rim = exp(-pow2((ed - kp[2] - 0.012) / 0.012)) * li * kp[4]; g += 0.35 * rim; hot = max(hot, 0.3 * rim);
     g = mix(g, 0.03, lead); a *= 1.0 - lead; hot *= 1.0 - lead; ink = 0.90 * lead;
 }
 `;
@@ -338,8 +338,8 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float hz = exp(-r * 1.8); g = 0.03 + 0.10 * hz; a = 0.4 * hz; ink = 0.30 * (1.0 - hz); hot = 0.0; float s = 0.0, c = 0.0, h = 0.0;
     if (r < 1.02) for (int i = 0; i < 40; i++) {
         float fi = float(i); if (fi >= kp[3]) break;
-        float ph = 6.28318 * fi / kp[3], m1 = 0.20 * kp[5], a1 = n * an + ph + T * 3.0, r1 = 0.68 + m1 * sin(a1), d1 = abs(r - r1) / sqrt(1.0 + pow(m1 * n * cos(a1) / max(r, 0.05), 2.0));
-        float n2 = n + 4.0, m2 = 0.135 * kp[5], a2 = -n2 * an + ph - T * 4.0, r2 = 0.30 + m2 * sin(a2), d2 = abs(r - r2) / sqrt(1.0 + pow(m2 * n2 * cos(a2) / max(r, 0.05), 2.0));
+        float ph = 6.28318 * fi / kp[3], m1 = 0.20 * kp[5], a1 = n * an + ph + T * 3.0, r1 = 0.68 + m1 * sin(a1), d1 = abs(r - r1) / sqrt(1.0 + pow2(m1 * n * cos(a1) / max(r, 0.05)));
+        float n2 = n + 4.0, m2 = 0.135 * kp[5], a2 = -n2 * an + ph - T * 4.0, r2 = 0.30 + m2 * sin(a2), d2 = abs(r - r2) / sqrt(1.0 + pow2(m2 * n2 * cos(a2) / max(r, 0.05)));
         float l1 = 1.0 - smoothstep(w, w + 1.3 * u, d1), l2 = mod(fi, 3.0) > 0.5 ? 0.0 : 1.0 - smoothstep(w, w + 1.3 * u, d2), wave_ = 0.5 + 0.5 * sin(ph + 2.0 * an + 5.0 * T); s += l1 * (0.35 + 0.65 * wave_) + 0.9 * l2; c = max(c, max(l1 * wave_, 0.75 * l2)); h = max(h, l1 * smoothstep(0.85, 1.0, wave_));
     }
     g += 0.62 * (1.0 - exp(-1.1 * s * kp[6])); a = max(a, c); hot = 0.45 * h; ink *= 1.0 - clamp(s, 0.0, 1.0);
@@ -356,9 +356,116 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     float W = 0.5 * kp[1] * 0.62, x = d / W, in_p = smoothstep(W + u, W - u, abs(d)), rn = sqrt(max(1.0 - x * x, 0.0));
     // Both sides of a path stay the same side from tile to tile.
     float big = fbv(rp / ref.y * 1.3 + 0.015 * T), lines = kp[2] < 0.5 ? 1.0 : 0.55 + 0.45 * smoothstep(0.12, 0.30, abs(fract((x * 0.5 + 0.5) * (kp[2] + 1.0)) - 0.5) / 1.0);
-    float pl = kp[3] * exp(-pow((fract(s - 0.30 * T) - 0.5) / 0.16, 2.0)) * smoothstep(0.35, 0.75, big) * exp(-x * x * 3.0);
+    float pl = kp[3] * exp(-pow2((fract(s - 0.30 * T) - 0.5) / 0.16)) * smoothstep(0.35, 0.75, big) * exp(-x * x * 3.0);
     float sh = exp(-max(abs(d) - W, 0.0) / 0.07); g = 0.05 + 0.05 * big; a = 0.15 * big; ink = 0.35 + 0.45 * sh;
     float br = (0.14 + 0.46 * rn) * lines * (0.45 + 0.95 * big); g = mix(g, br + 0.6 * pl, in_p); a = mix(a, clamp(0.25 + 1.0 * big * rn + pl, 0.0, 1.0), in_p); hot = in_p * (0.30 * pow(rn, 14.0) * big + 0.55 * pl); ink = mix(ink, 0.25 * (1.0 - rn), in_p);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Flower of life (Sacred geometry): overlapping luminous harmonic circles
+ * breathing with radial energy waves. */
+export const SACRED_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    vec2 q = obj(rp, kp[0], kp[1], 0.0);
+    float sc = kp[2], u = sc / unit();
+    float T = t * kp[5];
+    vec2 p = q * sc;
+    float R = 1.0, w = 0.018 * kp[4] + u;
+    // Hexagonal lattice of overlapping unit-radius circles (true Flower of Life).
+    vec2 basis = vec2(1.0, 1.7320508), halfB = 0.5 * basis;
+    vec2 A = mod(p, basis) - halfB, B = mod(p - halfB, basis) - halfB;
+    vec2 nearC = dot(A, A) < dot(B, B) ? p - A : p - B;
+    float minD = 9.0, ringSum = 0.0;
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+        vec2 off = vec2(float(i) + 0.5 * float(j), float(j) * 0.8660254);
+        vec2 cen = nearC + off;
+        float dc = length(cen);
+        if (dc > kp[3]) continue;
+        float d = abs(length(p - cen) - R);
+        minD = min(minD, d);
+        ringSum += 1.0 - smoothstep(w * 0.5, w * 0.5 + 1.3 * u, d);
+    }
+    float rad = length(p);
+    float outer = 1.0 - smoothstep(w * 0.8, w * 0.8 + 1.5 * u, abs(rad - (kp[3] + 0.5)));
+    float wave = 0.45 + 0.55 * sin(rad * 2.2 - 1.1 * T);
+    float mask = smoothstep(kp[3] + 1.2, kp[3] + 0.4, rad);
+    float line = clamp(ringSum, 0.0, 1.5) * mask + outer;
+    float glow = exp(-minD * 18.0) * 0.35 * kp[6] * mask * (0.45 + 0.55 * wave);
+
+    g = 0.025 + 0.65 * line * (0.45 + 0.55 * wave) + glow;
+    a = clamp((0.88 * line + glow * 1.5) * (0.55 + 0.45 * wave), 0.0, 1.0);
+    hot = clamp(0.55 * smoothstep(0.95, 1.5, ringSum) * wave + 0.30 * outer, 0.0, 1.0);
+    ink = 0.45 * (1.0 - clamp(line + glow, 0.0, 1.0));
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Optical wave (Op-art): mesmerizing undulating parallel ribbons inspired by
+ * kinetic op-art with silky 3D cylinder shading. */
+export const OPART_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / ref.y;
+    vec2 q = rot(radians(kp[3])) * (rp - 0.5 * ref) / ref.y;
+    float T = t * kp[4] * 0.12;
+    // Undulating optical phase displacement.
+    float bend = 0.16 * kp[1] * sin(q.x * 3.8 * kp[2] + T * 0.45) * cos(q.y * 2.4 * kp[2] - T * 0.32)
+        + 0.08 * kp[1] * sin((q.x * 2.1 - q.y * 3.2) * kp[2] + T * 0.6);
+    float v = (q.y + bend) * kp[0];
+    float f = fract(v) - 0.5;
+    float id = floor(v);
+    float slope = abs(0.16 * kp[1] * 2.4 * kp[2] * sin(q.x * 3.8 * kp[2] + T * 0.45));
+    float edge = smoothstep(0.02 + u * kp[0] * (1.0 + slope), 0.0, abs(abs(f) - 0.25));
+    float stripe = smoothstep(0.25 + u * kp[0], 0.25 - u * kp[0], abs(f));
+    // Smooth cylindrical lighting over the undulating crest.
+    float shade = 0.55 + 0.45 * cos(q.x * 3.8 * kp[2] + T * 0.45);
+    float cyl = mix(1.0, 0.45 + 0.65 * shade, kp[5]);
+    float alt = mod(id, 2.0);
+    g = mix(0.06, 0.78 * cyl, stripe) + 0.22 * edge;
+    a = clamp(stripe * mix(0.90, 0.28, alt) * cyl + 0.5 * edge, 0.0, 1.0);
+    hot = 0.38 * stripe * smoothstep(0.75, 1.0, shade) * kp[5];
+    ink = (1.0 - stripe) * 0.72 * mix(1.0, 1.2 - 0.5 * shade, kp[5]);
+    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+}
+`;
+
+/* Iridescent scales: overlapping curved scalloped scales catching shifting
+ * diagonal light with crisp rim highlights. */
+export const SCALES_FIELD = `
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float sc = kp[0], u = sc / ref.y;
+    vec2 q = rot(radians(kp[5])) * (rp - 0.5 * ref) / ref.y * sc;
+    float T = t * kp[2];
+    // Offset overlapping semicircular scale tiles, front row overlapping back row.
+    float bestH = 0.0, bestRim = 0.0, bestId = 0.0;
+    float ov = mix(0.48, 0.68, kp[1]);
+    vec2 rowStep = vec2(1.0, ov);
+    float baseRow = floor(q.y / ov);
+    for (int r = -1; r <= 1; r++) {
+        float ry = baseRow + float(r);
+        float shift = 0.5 * mod(ry, 2.0);
+        float cx = floor(q.x + shift) - shift + 0.5;
+        vec2 o = vec2(q.x - cx, q.y - ry * ov);
+        float d = length(o);
+        if (d < 0.58) {
+            float inS = smoothstep(0.54 + u, 0.54 - u, d);
+            float dome = sqrt(max(1.0 - (d / 0.54) * (d / 0.54), 0.0));
+            float rim = smoothstep(0.42, 0.52, d) * smoothstep(0.55, 0.53, d);
+            float ridge = 0.92 + 0.08 * cos(atan(o.y, o.x) * 14.0);
+            float idH = h3(vec2(mod(cx, 251.0), mod(ry, 251.0)));
+            // Higher row (lower y on screen) layers cleanly over the row behind it.
+            bestH = mix(bestH, dome * ridge * (0.75 + 0.25 * idH), inS);
+            bestRim = mix(bestRim, rim, inS);
+            bestId = mix(bestId, idH, inS);
+        }
+    }
+    vec2 sp = (rp - 0.5 * ref) / ref.y;
+    float wave = 0.45 + 0.55 * sin(sp.x * 2.8 + sp.y * 2.1 - 0.45 * T + bestId * 1.4);
+    float lit = mix(0.35, bestH, kp[4]) * (0.45 + 0.70 * wave);
+    g = clamp(0.04 + 0.72 * lit + 0.48 * bestRim * kp[3] * (0.4 + 0.8 * wave), 0.0, 1.0);
+    a = clamp((0.65 * wave + 0.55 * bestRim * kp[3]) * (0.35 + 0.65 * bestH), 0.0, 1.0);
+    hot = clamp(0.55 * bestRim * kp[3] * wave + 0.22 * pow(bestH, 4.0) * wave, 0.0, 1.0);
+    ink = 0.68 * (1.0 - smoothstep(0.05, 0.65, bestH));
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }
 `;
