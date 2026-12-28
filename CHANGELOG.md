@@ -12,7 +12,7 @@
 - The text of a note stays at its place when you change the shade behind it.
 - The icon bar is larger and stands in the middle of the bottom edge, for all ready-made themes. The small helpers of the theme are on at first.
 - Quicker small pictures on the Style tab: only the ones that you see are drawn, and an old picture stays until the new one is ready.
-- Better drawings of 13 styles: Drift ice, Dandelion seeds, Wave rings, Old sea map, Ink mountains, Scan rings, Waterfall, Rose window, Autumn leaves, Rain on glass and more.
+- Better drawings of 12 styles: Drift ice, Dandelion seeds, Wave rings, Old sea map, Ink mountains, Scan rings, Waterfall, Rose window, Autumn leaves, Rain on glass and more.
 
 ## 2.1.0
 
