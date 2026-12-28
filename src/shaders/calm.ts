@@ -1,7 +1,8 @@
 
 
-/* Incense smoke: a single hypnotic laminar ribbon rising cleanly and curling
- * into velvety turbulent wisps. */
+/* Incense smoke: glowing charcoal stick with a smooth straight laminar thread for the
+ * first third that unfolds seamlessly into wide, softly folded translucent silk smoke veils
+ * with one brighter curved fold edge, delicate internal pleats, and zero sharp corners. */
 export const INCENSE_FIELD = `
 float strand(vec2 q, float x0, float phase, float T) {
     float y = 1.0 - q.y;

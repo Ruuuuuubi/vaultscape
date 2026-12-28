@@ -162,68 +162,272 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Cathedral light: Gothic rose window tracery casting slanted dusty sunbeams. */
+/* Cathedral light (Plan B): Gothic rose window cropped at the upper-right, casting
+ * silky sunbeams, dust motes, and jewel-toned stained-glass light wrapping across
+ * a sculpted limestone ashlar wall and fluted Gothic arcade columns. */
 export const CATHEDRAL_FIELD = `
+// Authentic Gothic rose window tracery (medallions centered cleanly BETWEEN radial spokes, zero bisected circles!).
+// Returns vec4(inGlass, inStoneTracery, glassLuminance, colorMix [0=cool/violet..1=warm/gold]).
+vec4 cathedralRose(vec2 w, float N, float uw, float softBlur) {
+    float r = length(w);
+    if (r > 1.14) return vec4(0.0);
+    float th = atan(w.y, w.x);
+    float blur = max(uw, softBlur);
+    float inWin = smoothstep(1.00 + blur, 1.00 - blur, r);
+    float outerFrame = smoothstep(1.11 + blur, 1.07 - blur, r) * smoothstep(0.95 - blur, 0.99 + blur, r);
+
+    float stepA = 6.2831853 / N;
+    // Petal centers sit at angle (k + 0.5)*stepA; radial colonnette spokes sit at angle k*stepA!
+    float petIdx = floor((th + 3.14159265) / stepA);
+    float spokeAng = abs(mod(th + 0.5 * stepA, stepA) - 0.5 * stepA); // 0 right along spokes
+    float midAng   = abs(mod(th, stepA) - 0.5 * stepA);               // 0 right along center of each petal bay!
+
+    // Concentric carved limestone tracery rings.
+    float ringOuter = smoothstep(0.036 + blur, 0.015, abs(r - 0.985));
+    float ringMid   = smoothstep(0.024 + blur, 0.010, abs(r - 0.625));
+    float ringInner = smoothstep(0.022 + blur, 0.009, abs(r - 0.255));
+    // Radial colonnettes stop cleanly at ringInner (oculus stays open jewel!) and sit BETWEEN medallions!
+    float spoke = smoothstep(0.019 + blur, 0.008, r * sin(spokeAng)) * smoothstep(0.23, 0.26, r);
+    // Outer rosette medallions centered cleanly in each petal bay (along midAng = 0, NEVER split by a spoke!).
+    float bayHalf = 3.14159265 / N;
+    float medR = clamp(0.74 * bayHalf * 0.80, 0.075, 0.145);
+    vec2 pc = vec2(r * cos(midAng) - 0.805, r * sin(midAng));
+    float medD = length(pc);
+    float medRing = smoothstep(0.018 + blur, 0.008, abs(medD - medR)) * smoothstep(0.58, 0.64, r);
+    // Inner Gothic trefoil lancet arches centered cleanly inside each bay between ringInner and ringMid!
+    float archR = clamp(0.68 * bayHalf * 0.45, 0.055, 0.115);
+    vec2 ic = vec2(r * cos(midAng) - 0.445, r * sin(midAng));
+    float inD = length(ic);
+    float inArch = smoothstep(0.016 + blur, 0.007, abs(inD - archR)) * smoothstep(0.24, 0.29, r) * smoothstep(0.66, 0.60, r);
+    // Delicate inner central rosette quatrefoil tracery (smooth open jewel core, no stark black hole!).
+    float corePet = smoothstep(0.014 + blur, 0.006, abs(r - (0.14 + 0.035 * cos(th * 6.0))));
+
+    float tracery = max(max(max(ringOuter, ringMid), max(ringInner, corePet)), max(spoke, max(medRing, inArch)));
+    float stone = clamp(max(tracery * inWin, outerFrame), 0.0, 1.0);
+    float glass = clamp(inWin * (1.0 - tracery), 0.0, 1.0);
+
+    // Smooth optical color field per bay & concentric zone (no hard discontinuity jumps when projected softly!).
+    float altBay = 0.5 + 0.5 * cos(petIdx * 3.14159265); // alternates cleanly 0 / 1 around the rose!
+    float triBay = 0.5 + 0.5 * cos(petIdx * 2.0943951);  // 3-fold Cathedral harmony
+    float inCore = smoothstep(0.29 + softBlur, 0.21 - softBlur, r);
+    float inMed  = smoothstep(medR + softBlur, medR - 0.02 - softBlur, medD) * smoothstep(0.58, 0.66, r);
+    float inArchBay = smoothstep(archR + softBlur, archR - 0.02 - softBlur, inD) * smoothstep(0.24, 0.30, r);
+
+    // Warm golden-amber center + alternating ruby-amber & sapphire/amethyst outer medallions & lancets!
+    float colMix = mix(0.22 + 0.46 * triBay, 0.88 * altBay + 0.14 * (1.0 - altBay), inMed);
+    colMix = mix(colMix, 0.78 * (1.0 - altBay) + 0.20 * altBay, inArchBay * 0.75);
+    colMix = mix(colMix, 0.94, inCore);
+
+    // Subtle hand-blown cathedral antique glass mottling (seed-glass texture inside each pane!).
+    float glassTex = 0.76 + 0.24 * vn(w * 26.0 + vec2(petIdx * 1.7, 3.1));
+    float gLum = (0.56 + 0.44 * (1.0 - r * 0.42)) * glassTex * (0.72 + 0.28 * h3(vec2(mod(petIdx, N), floor(r * 3.0) + 1.4)));
+    return vec4(glass, stone, clamp(gLum, 0.22, 1.0), clamp(colMix, 0.0, 1.0));
+}
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    vec2 q = obj(rp, kp[0], kp[1], 0.0);
-    float R = max(kp[2], 0.08), u = 1.0 / unit(), T = t;
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = rp / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    float T = t;
+
+    // Monumental Gothic rose window poised at the UPPER-RIGHT edge, partly outside the page!
+    // Adapts smoothly on portrait phones so the window arc & diagonal stained-glass projection stay well-framed.
+    float narrow = smoothstep(0.55, 1.15, wd);
+    float R = clamp(kp[2], 0.08, 0.60) * mix(1.38, 1.62, narrow);
+    vec2 winCtr = vec2((kp[0] + mix(0.30, 0.42, narrow)) * wd, kp[1] - 0.06);
+    float N = clamp(floor(kp[3] + 0.5), 6.0, 20.0);
+    float rayK = clamp(kp[4], 0.0, 1.50);
+    float dustK = clamp(kp[5], 0.0, 1.50);
+    // Subtle steady atmospheric shimmer in the dust-filled sunbeams (calm continuous motion, no turnaround stops).
+    float sunBreath = 0.94 + 0.06 * sin(0.24 * T + 0.7);
+    // Rays pour diagonally down-left from the upper-right rose window across the nave wall & columns!
     float ang = radians(kp[6]);
-    vec2 dir = vec2(sin(ang), -cos(ang)), perp = vec2(cos(ang), sin(ang));
+    vec2 rDir = normalize(vec2(-sin(ang) - 0.28, cos(ang)));
+    vec2 rPerp = vec2(rDir.y, -rDir.x);
 
-    // Volumetric sunbeams streaming from the rose window along dir.
-    float al = dot(q, dir), ac = dot(q, perp);
-    float spread = R * (0.95 + 0.55 * max(al, 0.0));
-    float inCone = smoothstep(-0.15 * R, 0.25 * R, al) * exp(-pow2(ac / max(spread, 0.05)) * 1.6);
-    float rayTex = 0.45 + 0.55 * pow2(0.5 + 0.5 * sin(ac / max(spread, 0.05) * 14.0 + 1.8 * fbv(vec2(ac * 3.5, al * 0.8 + 0.10 * T))));
-    float rays = kp[4] * inCone * rayTex * exp(-max(al, 0.0) * 0.95) * (0.75 + 0.35 * fbv(q * 2.2 - dir * 0.12 * T));
-    g = 0.02 + 0.58 * rays;
-    a = clamp(0.88 * rays, 0.0, 1.0);
-    hot = 0.28 * rays * rays;
-    ink = 0.62 * (1.0 - clamp(rays * 1.6, 0.0, 1.0));
+    // --- 1) COURSED LIMESTONE ASHLAR NAVE WALL ---
+    float rowW = q.y * 12.5;
+    float rId = floor(rowW), rFr = fract(rowW);
+    float colW = q.x * 5.2 + 0.48 * mod(rId, 2.0) + 0.12 * h3(vec2(rId, 2.1));
+    float cId = floor(colW), cFr = fract(colW);
+    float stoneTone = h3(vec2(cId, rId + 4.3));
+    float mortarW = max(smoothstep(0.036, 0.0, min(rFr, 1.0 - rFr)), smoothstep(0.024, 0.0, min(cFr, 1.0 - cFr))) * 0.54;
+    float stoneGrain = 0.58 * fbv(q * 22.0 + stoneTone * 6.0) + 0.42 * vn(q * 64.0);
+    // Subtle carved stone cornice string-course running gracefully across the lower nave gallery.
+    float dado = exp(-abs(q.y - 0.875) / 0.007) * 0.34;
+    float wallTex = (0.045 + 0.025 * stoneTone + 0.018 * (stoneGrain - 0.45) + 0.032 * dado) * (1.0 - 0.56 * mortarW);
 
-    // Rose window tracery geometry.
-    vec2 w = q / R;
-    float r = length(w), th = atan(w.y, w.x), uw = u / R;
-    float N = floor(kp[3] + 0.5);
-    if (r < 1.12) {
-        float inWin = smoothstep(1.0 + uw, 1.0 - uw, r);
-        float sec = abs(mod(th + 3.14159 / N, 6.28318 / N) - 3.14159 / N);
-        float spoke = smoothstep(0.024 + uw, 0.012, r * sin(sec));
-        float ring1 = smoothstep(0.032 + uw, 0.018, abs(r - 0.98));
-        float ring2 = smoothstep(0.025 + uw, 0.012, abs(r - 0.62));
-        float ring3 = smoothstep(0.024 + uw, 0.012, abs(r - 0.26));
-        // Pointed trefoil / petal arches in outer ring.
-        vec2 pc = vec2(r * cos(sec) - 0.78, r * sin(sec));
-        float tref = smoothstep(0.022 + uw, 0.010, abs(length(pc) - 0.17));
-        vec2 ic = vec2(r * cos(sec) - 0.44, r * sin(sec));
-        float innerArch = smoothstep(0.020 + uw, 0.010, abs(length(ic) - 0.14));
-        float stone = max(max(ring1, max(ring2, ring3)), max(spoke * step(0.16, r), max(tref, innerArch)));
-        float glass = inWin * (1.0 - stone);
-        float paneCol = 0.35 + 0.65 * h3(vec2(floor((th + 3.14159) / (6.28318 / N)), floor(r * 3.0)));
-        float glow = (0.55 + 0.45 * (1.0 - r * 0.5)) * (0.85 + 0.15 * sin(0.2 * T + r * 4.0));
-        g = mix(g, glow * (0.45 + 0.55 * paneCol), glass);
-        a = mix(a, clamp(0.55 + 0.5 * paneCol, 0.0, 1.0), glass);
-        hot = mix(hot, 0.52 * (1.0 - r * 0.6) * paneCol, glass);
-        ink = mix(ink, 0.85, stone * inWin);
-        g = mix(g, 0.06, stone * inWin);
-        a *= 1.0 - 0.85 * stone * inWin;
-        hot *= 1.0 - stone * inWin;
+    // --- 2) STATELY FULL-HEIGHT GOTHIC CLUSTERED STONE COLUMNS & POINTED ARCADE ARCH ---
+    // Full-height fluted piers grounded past the bottom edge (no hovering cut-off stumps in dark, light, or phone!).
+    float colMask = 0.0, colCylX = 0.0, colFlute = 0.0, colLit = 0.0, colDepth = 0.0, colCastShad = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float pcx = i == 0 ? wd * mix(0.20, 0.43, narrow) : wd * mix(-0.04, 0.13, narrow);
+        float pw = i == 0 ? 0.062 : 0.048;
+        float dK = i == 0 ? 1.0 : 0.72;
+        float dx = (q.x - pcx) / pw;
+        float inShaft = smoothstep(1.0 + u / pw, 1.0 - u / pw, abs(dx));
+        // Subtle sculpted capital astragal ring neatly hugging the upper shaft (no floating stubs).
+        float capBand = smoothstep(0.014, 0.0, abs(q.y - 0.19)) * smoothstep(1.08 + u / pw, 1.02 - u / pw, abs(dx));
+        float pm = max(inShaft, capBand);
+        // Clustered 5-rib Gothic stone pier fluting catching light from the upper-right rose window!
+        float fl = 0.5 + 0.5 * cos(dx * 15.7079);
+        float cNormX = clamp(dx * 0.85 + 0.24 * sin(dx * 15.7079), -1.0, 1.0); // +1 faces right toward the window!
+        float lit = smoothstep(-0.38, 0.92, cNormX);
+        if (pm > colMask) {
+            colMask = pm;
+            colCylX = clamp(dx, -1.0, 1.0);
+            colFlute = fl;
+            colLit = lit;
+            colDepth = dK;
+        }
+        // Soft architectural shadow cast leftward onto the ashlar wall behind each pier.
+        colCastShad = max(colCastShad, smoothstep(-1.0, -1.35, dx) * exp(-max(-1.0 - dx, 0.0) * 1.35) * 0.52 * dK);
+    }
+    // Delicate pointed Gothic arcade arch spring curving quietly between the two piers along the upper nave!
+    float archCenter = wd * mix(0.08, 0.28, narrow);
+    float archSpan = wd * mix(0.16, 0.15, narrow);
+    float archR1 = length(vec2((q.x - (archCenter - archSpan * 0.55)), (q.y - 0.20) * 0.80));
+    float archR2 = length(vec2((q.x - (archCenter + archSpan * 0.55)), (q.y - 0.20) * 0.80));
+    float pointedD = abs(max(archR1, archR2) - archSpan * 1.48);
+    float archMold = smoothstep(0.024, 0.007, pointedD) * smoothstep(0.22, 0.02, q.y) * (1.0 - colMask) * 0.65;
+
+    // --- 3) SOFTLY PROJECTED STAINED-GLASS ROSETTE LIGHT WRAPPING ACROSS THE STONE WALL & COLUMN 0! ---
+    float wallProjDist = mix(0.68, 0.96, narrow);
+    vec2 projCtr = winCtr + rDir * wallProjDist;
+    // Cylindrical 3D wrap: projected stained-glass rosette bends cleanly over Column 0's fluted stone shaft!
+    float cylOffset = colMask * (0.052 * sqrt(max(1.0 - colCylX * colCylX, 0.0)) + 0.012 * colFlute);
+    vec2 qProj = q - vec2(cylOffset, cylOffset * 0.32);
+    vec2 dp = qProj - projCtr;
+    float uP = dot(dp, rPerp) / max(R * 1.24, 0.12);
+    float vP = dot(dp, rDir) / max(R * 1.54, 0.14);
+    vec2 pw = vec2(uP, vP);
+    float pr = length(pw);
+    float inProj = smoothstep(1.20, 0.72, pr) * (1.0 - 0.72 * colCastShad);
+    vec4 pGlass = vec4(0.0);
+    if (inProj > 0.001) {
+        pGlass = cathedralRose(pw * 0.96, N, 0.050, 0.052);
+    }
+    float surfCatch = mix((1.0 - 0.42 * mortarW) * (0.78 + 0.32 * stoneGrain),
+                          (0.12 + 1.15 * colLit * (0.70 + 0.30 * colFlute)) * (0.82 + 0.24 * stoneGrain),
+                          colMask);
+    float projLight = inProj * pGlass.x * (0.45 + 0.55 * pGlass.z) * surfCatch * rayK * sunBreath;
+    float projGlow = exp(-pr * pr * 1.30) * surfCatch * 0.30 * rayK * sunBreath * (1.0 - 0.65 * colCastShad);
+
+    // --- 4) SILKY VOLUMETRIC SUNBEAMS STREAMING SMOOTHLY FROM THE UPPER-RIGHT ROSE WINDOW ---
+    vec2 relW = q - winCtr;
+    float al = dot(relW, rDir);
+    float ac = dot(relW, rPerp);
+    float spread = R * (0.98 + 0.36 * max(al, 0.0));
+    float acN = ac / max(spread, 0.08);
+    float inBeam = smoothstep(-0.10 * R, 0.24 * R, al) * exp(-acN * acN * 1.55);
+    float shaftWave = 0.42 + 0.58 * pow2(0.5 + 0.5 * sin(acN * 10.5 + 0.85 * fbv(vec2(ac * 2.5 - 0.05 * T, al * 0.65 - 0.07 * T))));
+    float beamWarm = 0.52 + 0.48 * cos(acN * 2.6) * exp(-acN * acN * 0.42);
+    float airBeam = rayK * sunBreath * inBeam * shaftWave * exp(-max(al, 0.0) * 0.68) * (0.80 + 0.26 * fbv(q * 2.2 - rDir * 0.14 * T));
+
+    // Base architectural limestone luminance: columns clearly catch soft nave ambient bounce from the right!
+    float colBounce = exp(-abs(q.x - winCtr.x) * 0.65);
+    float colBase = (0.048 + 0.145 * colLit * (0.64 + 0.36 * colFlute) * (0.55 + 0.45 * colBounce) + 0.018 * (stoneGrain - 0.45)) * colDepth;
+    float archLum = wallTex * (1.0 - 0.65 * colCastShad) + 0.055 * archMold;
+    archLum = mix(archLum, colBase, colMask);
+
+    // Three-hue stained-glass light projection (lamp = amber/gold, a = amethyst/rose, c2 = sapphire/teal)!
+    float warmP = smoothstep(0.36, 0.84, pGlass.w);
+    float coolP = smoothstep(0.64, 0.16, pGlass.w);
+    float midP  = 1.0 - abs(pGlass.w - 0.5) * 2.0;
+
+    float warmCast = projLight * warmP * 0.96 + projGlow * 0.46 + airBeam * beamWarm * 0.54;
+    float coolCast = projLight * coolP * 0.94 + projGlow * 0.34 + airBeam * (1.0 - beamWarm) * 0.56;
+    float midCast  = projLight * midP * 0.88 + projGlow * 0.28 + airBeam * 0.62;
+
+    float castTot = clamp(0.68 * projLight + 0.32 * projGlow + 0.42 * airBeam, 0.0, 0.94);
+    float sgDark = clamp(archLum + castTot, 0.022, 0.96);
+    float saDark = clamp(0.18 * archLum + 0.86 * midCast + 0.72 * coolCast + 0.72 * airBeam, 0.0, 0.96);
+    float sc2Dark = clamp(0.90 * coolCast, 0.0, 0.90);
+    float slampDark = clamp(0.94 * warmCast, 0.0, 0.96);
+    float shDark = clamp(0.40 * projLight + 0.18 * airBeam * airBeam, 0.0, 0.70);
+    float skDark = clamp(0.72 * (1.0 - clamp(castTot * 1.45, 0.0, 1.0)) + 0.16 * colCastShad + 0.12 * mortarW * (1.0 - castTot), 0.06, 0.86);
+
+    // --- 5) MONUMENTAL CROPPED GOTHIC ROSE WINDOW (UPPER-RIGHT) ---
+    vec2 w = (q - winCtr) / R;
+    float rw = length(w);
+    if (rw < 1.15) {
+        vec4 rt = cathedralRose(w, N, u / R, 0.0);
+        float innerBevel = smoothstep(0.06, 0.0, abs(rw - 1.01)) * 0.058;
+        float stoneRim = 0.048 + innerBevel + 0.022 * stoneGrain;
+        float winGlow = (0.68 + 0.32 * (1.0 - rw * 0.42)) * sunBreath;
+        float gLum = clamp(winGlow * rt.z, 0.30, 0.98);
+        float gWarm = smoothstep(0.38, 0.84, rt.w);
+        float gCool = smoothstep(0.62, 0.16, rt.w);
+
+        sgDark = mix(sgDark, stoneRim, rt.y);
+        saDark = mix(saDark, 0.14, rt.y);
+        sc2Dark *= 1.0 - rt.y;
+        slampDark *= 1.0 - rt.y;
+        shDark *= 1.0 - rt.y;
+        skDark = mix(skDark, 0.86, rt.y);
+
+        sgDark = mix(sgDark, gLum, rt.x);
+        saDark = mix(saDark, clamp(0.58 + 0.42 * (1.0 - gWarm), 0.0, 1.0), rt.x);
+        sc2Dark = mix(sc2Dark, gCool * 0.92, rt.x);
+        slampDark = mix(slampDark, gWarm * 0.96, rt.x);
+        shDark = mix(shDark, clamp(0.56 * (1.0 - rw * 0.40) * rt.z, 0.0, 0.80), rt.x);
+        skDark *= 1.0 - rt.x;
+        float rimB = exp(-max(rw - 1.06, 0.0) * 10.0) * smoothstep(1.04, 1.09, rw) * 0.24 * rayK;
+        sgDark += rimB;
+        slampDark = max(slampDark, rimB * 0.72);
     }
 
-    // Floating dust motes illuminated inside the sunbeams.
-    if (kp[5] > 0.01) {
-        vec2 ms = q * 6.5 + vec2(0.02 * T, -0.045 * T), mc = floor(ms), mf = fract(ms);
+    // --- 6) DRIFTING GOLDEN DUST MOTES SUSPENDED IN THE SUNBEAMS (kp[5]) ---
+    if (dustK > 0.01 && inBeam > 0.04) {
+        vec2 ms = q * 6.4 + vec2(-0.025 * T, -0.048 * T);
+        vec2 mc = floor(ms), mf = fract(ms);
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
             vec2 k = vec2(float(i), float(j)), id = mod(mc + k, 251.0);
             float h = h3(id + 3.7);
-            if (h > kp[5] * 0.42) continue;
-            vec2 o = 0.2 + 0.6 * vec2(h3(id + 1.1), h3(id + 8.3)) + 0.08 * vec2(sin(T * 0.5 + 20.0 * h), cos(T * 0.4 + 15.0 * h));
+            if (h > dustK * 0.42) continue;
+            vec2 o = 0.20 + 0.60 * vec2(h3(id + 1.1), h3(id + 8.3))
+                   + 0.09 * vec2(sin(T * 0.55 + 20.0 * h), cos(T * 0.46 + 15.0 * h));
             float d = length(mf - k - o);
-            float mote = exp(-d * d * 180.0) * (0.35 + 1.4 * inCone) * (0.6 + 0.4 * sin(T * 1.8 + 40.0 * h));
-            g += 0.85 * mote; a = max(a, mote); hot = max(hot, 0.7 * mote);
+            float mote = exp(-d * d * 210.0) * inBeam * (0.45 + 0.55 * sin(T * 1.4 + 40.0 * h)) * dustK;
+            sgDark = clamp(sgDark + 0.82 * mote, 0.0, 0.98);
+            slampDark = max(slampDark, 0.90 * mote);
+            shDark = max(shDark, 0.72 * mote);
         }
     }
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    // --- 7) LIGHT PAGE: SUNLIT LIMESTONE NAVE, SCULPTED COLUMNS, BOTH AMBER & AMETHYST/SAPPHIRE STAINED GLASS! ---
+    float wallL = clamp(0.06 + 0.06 * stoneTone + 0.14 * mortarW + 0.16 * colCastShad + 0.14 * archMold, 0.012, 0.40);
+    // Cool/violet projected stained-glass patches deepen g cleanly on white limestone so BOTH warm gold & cool violet projections shine!
+    float coolProjWash = projLight * (coolP + 0.65 * midP) * 0.44 + airBeam * (1.0 - beamWarm) * 0.12;
+    float colL  = clamp(0.14 + 0.36 * (1.0 - colLit * (0.70 + 0.30 * colFlute)) * colDepth, 0.04, 0.58);
+    float sgLight = mix(wallL, colL, colMask);
+    sgLight = clamp(sgLight + coolProjWash, 0.015, 0.72);
+    float shLight = 0.14 * colMask * (1.0 - colLit);
+    float slampLight = clamp(warmCast * 0.82, 0.0, 0.90);
+    float sc2Light = clamp(coolCast * 0.86, 0.0, 0.88);
+    float saLight = clamp(0.10 + 0.78 * midCast + 0.72 * coolCast + 0.30 * airBeam, 0.0, 0.92);
+    if (rw < 1.15) {
+        vec4 rtL = cathedralRose(w, N, u / R, 0.0);
+        sgLight = mix(sgLight, 0.88, rtL.y);
+        shLight = mix(shLight, 0.78, rtL.y);
+        slampLight *= 1.0 - rtL.y;
+        sc2Light *= 1.0 - rtL.y;
+        float gWarmL = smoothstep(0.38, 0.84, rtL.w);
+        float gCoolL = smoothstep(0.62, 0.16, rtL.w);
+        // On light paper, cool amethyst/sapphire panes need rich g (0.50..0.66) so they glow jewel-toned beside amber gold!
+        float paneG = mix(0.56 - 0.14 * rtL.z, 0.12 + 0.14 * (1.0 - rtL.z), gWarmL);
+        sgLight = mix(sgLight, paneG, rtL.x);
+        saLight = mix(saLight, clamp(0.75 + 0.25 * (1.0 - gWarmL), 0.0, 1.0), rtL.x);
+        slampLight = mix(slampLight, gWarmL * 0.92, rtL.x);
+        sc2Light = mix(sc2Light, gCoolL * 0.90, rtL.x);
+    }
+
+    g = mix(sgDark, sgLight, lightPage);
+    a = clamp(mix(saDark, saLight, lightPage) * mix(1.35, 0.6, peak), 0.0, 1.0);
+    c2 = clamp(mix(sc2Dark, sc2Light, lightPage), 0.0, 0.92);
+    hot = clamp(mix(shDark, shLight, lightPage), 0.0, 0.86);
+    ink = clamp(mix(skDark, 0.24 * smoothstep(0.50, 0.88, sgLight), lightPage), 0.0, 0.90);
+    lamp = clamp(mix(slampDark, slampLight, lightPage), 0.0, 0.96);
+    wh = 0.92;
 }
 `;
 

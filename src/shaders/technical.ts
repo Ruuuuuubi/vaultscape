@@ -652,34 +652,98 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Wave interference: physics ripple tank with multiple coherent moving point
- * sources producing luminous constructive & destructive interference patterns. */
+/* Wave interference: calm optical ripple tank with closed, thin concentric rings
+ * radiating from wide-flanking sources into a fine regular interference lattice under even light. */
 export const INTERFERENCE_FIELD = `
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float u = 1.0 / ref.y;
-    vec2 q = (rp - 0.5 * ref) / ref.y;
-    float T = t * kp[2] * 0.24;
-    float N = floor(kp[0] + 0.5), k = 6.28318 * kp[1];
-    float sum = 0.0, srcGlow = 0.0;
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = (rp - 0.5 * ref) / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    float T = t * max(kp[2], 0.02);
+    float N = clamp(floor(kp[0] + 0.5), 1.0, 6.0);
+    float freq = max(kp[1], 2.0) * 1.85;
+    float cycleLen = 1.0 / freq;
+    float ctrK = clamp(kp[3], 0.0, 1.5);
+    float lineK = clamp(kp[4], 0.0, 1.5);
+    float movK = kp[5];
+
+    float waveSum = 0.0;
+    float ringMax = 0.0;
+    float ringSum = 0.0;
+    float haloSum = 0.0;
+    float crossSum = 0.0;
+    float srcOrigin = 0.0;
+
+    // Pixel-accurate calm thin ring core + silky optical wave halo hugging each closed ring.
+    float lineW = max(1.08 * u, 0.0012);
+    float haloW = max(3.6 * u, cycleLen * 0.14);
+
     for (int i = 0; i < 6; i++) {
-        float fi = float(i); if (fi >= N) break;
-        float an = 6.28318 * fi / max(N, 1.0) + 0.14 * T * kp[5];
-        float rad = (0.22 + 0.12 * sin(0.21 * T * kp[5] + fi * 1.7)) * (N > 1.5 ? 1.0 : 0.0);
-        vec2 c = rad * vec2(cos(an), sin(an));
+        float fi = float(i);
+        if (fi >= N) break;
+
+        // Wide flanking placement well away from the center (calm even lattice, nothing bright in middle!).
+        float driftAng = 0.0036 * T * movK * (mod(fi, 2.0) < 0.5 ? 1.0 : -0.82);
+        float baseAng = 6.283185 * fi / N + 0.34 + driftAng;
+        float rx = (0.44 + 0.06 * sin(fi * 2.3 + 0.5)) * min(wd * 0.62, 1.08);
+        float ry = 0.30 + 0.08 * cos(fi * 1.9 + 0.3);
+        vec2 c = N > 1.5
+            ? vec2(rx * cos(baseAng) + 0.035 * sin(0.007 * T * movK + fi * 2.1),
+                   ry * sin(baseAng) + 0.025 * cos(0.006 * T * movK + fi * 1.7))
+            : vec2(0.28 * wd * 0.45, -0.05);
+
         float d = length(q - c);
-        sum += cos(d * k - 1.6 * T) / sqrt(1.0 + d * 2.5);
-        srcGlow = max(srcGlow, exp(-d * d * 700.0) + 0.25 * exp(-d * 24.0));
+        float att = 1.0 / (1.0 + 0.44 * d);
+        // Slow, serene, hypnotic wave expansion (calm movement med ~ 0.16).
+        float ph = d * freq - 0.009 * T;
+        float wv = cos(ph * 6.283185);
+        waveSum += wv * att;
+
+        // Unbroken 360-degree closed thin ring at every wave crest (traceable smoothly with a finger!).
+        float distCrest = abs(fract(ph + 0.5) - 0.5) * cycleLen;
+        float coreFade = smoothstep(0.009, 0.032, d);
+        float ring = smoothstep(lineW * 1.65, lineW * 0.22, distCrest) * coreFade * (0.52 + 0.48 * att);
+        // Silky glassy wave-crest sheen tightly hugging each closed ring (eliminates disconnected polka-dot holes!).
+        float halo = exp(-pow2(distCrest / haloW)) * coreFade * att;
+
+        crossSum += ringSum * ring;
+        ringSum += ring;
+        ringMax = max(ringMax, ring);
+        haloSum += halo;
+
+        // Quiet subtle micro-ringlet at each origin (zero bright spotlight/flare!).
+        srcOrigin = max(srcOrigin, smoothstep(lineW * 1.5, 0.0, abs(d - 0.013)) * 0.38);
     }
-    float v = sum / max(sqrt(N), 1.0);
-    float pos = smoothstep(-0.2, 1.1, v * kp[3]);
-    float crest = kp[4] * (1.0 - smoothstep(0.02, 0.12, abs(v)));
-    float high = pow2(max(v, 0.0)) * kp[3];
-    g = 0.03 + 0.58 * pos + 0.35 * crest + 0.85 * srcGlow;
-    a = clamp(0.75 * pos + 0.85 * crest + srcGlow, 0.0, 1.0);
-    c2 = clamp(smoothstep(0.1, -0.95, v * kp[3]) * 0.72, 0.0, 1.0);
-    hot = clamp(0.45 * high + 0.85 * srcGlow, 0.0, 1.0);
-    ink = 0.55 * smoothstep(0.1, -0.9, v);
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    float hNorm = waveSum / max(sqrt(N) * 0.74, 1.0);
+    // Even gentle illumination across the whole page (subtle 10% tilt -> both sides equally clear!).
+    float evenLight = 0.91 + 0.09 * clamp(q.x * 0.50 - q.y * 0.30, -1.0, 1.0);
+    float calmMid = 1.0 - 0.10 * exp(-dot(q, q) * 4.5);
+
+    // Smooth hyperbolic constructive/destructive modulation: rings stay 100% closed everywhere (floor 0.46),
+    // while brightening crisply across constructive antinodes and regular crossing intersections!
+    float constructive = smoothstep(-0.72, 0.88, hNorm * (0.60 + 0.50 * ctrK));
+    float destructive = smoothstep(0.20, -0.92, hNorm * (0.60 + 0.50 * ctrK));
+    float ringVis = mix(0.46, 1.0, constructive) * (0.45 + 0.55 * lineK);
+
+    float closedRings = ringMax * ringVis;
+    float silkyHalo = clamp(haloSum / max(N * 0.58, 1.0), 0.0, 1.0) * (0.35 + 0.65 * constructive) * (0.28 + 0.42 * ctrK);
+    float crossingLattice = clamp(crossSum * 1.45, 0.0, 1.0) * (0.45 + 0.55 * constructive) * (0.55 + 0.45 * lineK);
+
+    // Dark page: calm velvety dark water with luminous closed silky rings & crisp regular crossing diamonds (zero polka-dot holes!).
+    float darkG = 0.024 + (0.17 * silkyHalo + 0.48 * closedRings + 0.25 * crossingLattice) * evenLight * calmMid + 0.15 * srcOrigin;
+    // Light page: crisp clean optical interferogram engraving on white paper (clear regular lattice & traceable closed rings!).
+    float lightG = 0.008 + (0.16 * silkyHalo + 0.56 * closedRings + 0.30 * crossingLattice) * evenLight * calmMid + 0.22 * srcOrigin;
+
+    g = clamp(mix(darkG, lightG, lightPage), 0.0, 0.90);
+    a = clamp(mix(0.42 * silkyHalo + 0.68 * closedRings + 0.86 * crossingLattice + 0.35 * srcOrigin,
+                  0.28 * silkyHalo + 0.46 * closedRings + 0.58 * crossingLattice, lightPage) * evenLight * mix(1.35, 0.6, peak), 0.0, 1.0);
+    c2 = clamp(0.32 * destructive * (0.35 + 0.45 * ctrK) * (1.0 - closedRings) + 0.36 * silkyHalo, 0.0, 0.68);
+    hot = clamp(mix(0.36 * crossingLattice + 0.18 * closedRings * constructive,
+                    0.36 * closedRings + 0.36 * crossingLattice, lightPage) * evenLight * calmMid, 0.0, 0.58);
+    ink = clamp(mix(0.20 * destructive * (0.40 + 0.45 * ctrK) * (1.0 - closedRings) + 0.12 * (1.0 - silkyHalo),
+                    0.0, lightPage), 0.0, 0.38);
+    wh = 0.88;
 }
 `;
 

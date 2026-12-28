@@ -96,31 +96,27 @@ export interface PresetPayload {
     dmode?: string;
 }
 
-/* Encodes a style + visual mood configuration into a compact shareable string. */
-export function encodePreset(payload: PresetPayload): string {
-    const json = JSON.stringify(payload);
-    const bytes = new TextEncoder().encode(json);
+/* Settings as one line of text that you can send, and back. */
+export function encodeText(mark: string, data: unknown): string {
     let bin = "";
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return "VS2:" + window.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    for (const b of new TextEncoder().encode(JSON.stringify(data))) bin += String.fromCharCode(b);
+    return mark + window.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-
-/* Decodes a VS2:... share string, returning null on invalid input. */
-export function decodePreset(raw: string): PresetPayload | null {
-    const trimmed = raw.trim();
-    if (!trimmed.startsWith("VS2:")) return null;
+export function decodeText(mark: string, raw: string): unknown {
+    const text = raw.replace(/\s+/g, "");
+    if (!text.startsWith(mark) || text.length > 20000) return null;
     try {
-        const b64 = trimmed.slice(4).replace(/-/g, "+").replace(/_/g, "/");
-        const pad = b64 + "=".repeat((4 - b64.length % 4) % 4);
-        const bin = window.atob(pad);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<PresetPayload>;
-        if (!parsed || typeof parsed.style !== "string" || !parsed.style) return null;
-        return parsed as PresetPayload;
+        const b64 = text.slice(mark.length).replace(/-/g, "+").replace(/_/g, "/");
+        const bin = window.atob(b64 + "=".repeat((4 - b64.length % 4) % 4));
+        return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as unknown;
     } catch {
         return null;
     }
+}
+export function encodePreset(payload: PresetPayload): string { return encodeText("VS2:", payload); }
+export function decodePreset(raw: string): PresetPayload | null {
+    const data = decodeText("VS2:", raw) as Partial<PresetPayload> | null;
+    return data && typeof data.style === "string" && data.style ? data as PresetPayload : null;
 }
 
 export function hexRgb(hex: string): Rgb {
@@ -164,6 +160,9 @@ function hslToRgb(h: number, s: number, l: number): Rgb {
     else [r, g, b] = [c, 0, x];
     return [r + m, g + m, b + m];
 }
+
+export function hexHsl(hex: string): [number, number, number] { return rgbToHsl(hexRgb(hex)); }
+export function hslHex(h: number, s: number, l: number): string { return rgbHex(hslToRgb(h, Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, l)))); }
 
 function shiftHue(rgb: Rgb, deg: number): Rgb {
     const [h, s, l] = rgbToHsl(rgb);

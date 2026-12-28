@@ -232,7 +232,8 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
   cursor: pointer;
 }
 .vaultscape-style-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--background-primary); }
-.vaultscape-style-card img:not([src]) { visibility: hidden; }
+/* No picture yet: a quiet field of the same size, so the name stays in the card. */
+.vaultscape-style-card img:not([src]) { box-sizing: content-box; height: 0; padding-bottom: 56.25%; aspect-ratio: auto; background: var(--background-modifier-hover); }
 .vaultscape-style-card div { padding: 2px 6px 3px; font-size: var(--font-ui-smaller); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vaultscape-tab button.vaultscape-style-card.is-active { border-color: var(--interactive-accent); outline: 1px solid var(--interactive-accent); }
 .vaultscape-style-card.is-active div { color: var(--text-normal); }
@@ -240,6 +241,8 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-style-card .vaultscape-star { position: absolute; top: 4px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; }
 .vaultscape-tab .vaultscape-style-card .vaultscape-film { right: 4px; }
 .vaultscape-style-card .vaultscape-star { left: 4px; opacity: 0; }
+.vaultscape-style-card .vaultscape-star.vaultscape-bin { left: auto; right: 4px; }
+.vaultscape-tab .vaultscape-style-card .vaultscape-bin ~ .vaultscape-film { right: 28px; }
 .vaultscape-style-card:hover .vaultscape-star,
 .vaultscape-style-card:focus-visible .vaultscape-star,
 .vaultscape-style-card .vaultscape-star.is-fav { opacity: 1; }
@@ -371,6 +374,45 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-mock-dock svg { display: block; width: calc(12px * var(--m-zoom)); height: calc(12px * var(--m-zoom)); }
 .dock-dock .vaultscape-mock-dock { border-color: var(--m-edge); background: var(--m-side); }
 .dock-left .vaultscape-mock-dock { left: 12px; transform: none; }
+
+/* A list that shows its colours. */
+.vaultscape-dots.is-small { display: inline-flex; gap: 0; margin: 0 8px 0 0; vertical-align: middle; }
+.vaultscape-dots.is-small span { width: 13px; height: 13px; }
+.vaultscape-dots.is-small span + span { margin-left: -4px; }
+.vaultscape-tab button.vaultscape-list { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 150px; }
+
+/* Your own colours. */
+.vaultscape-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.vaultscape-field { position: relative; padding: 6px; border: var(--vaultscape-edge); border-radius: var(--radius-m); }
+.vaultscape-tab .vaultscape-field input[type="color"] { display: block; width: 100%; height: 34px; padding: 0; border: 1px solid var(--background-modifier-border-hover); border-radius: var(--radius-s); background: transparent; cursor: pointer; overflow: hidden; }
+.vaultscape-field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.vaultscape-field input[type="color"]::-webkit-color-swatch { width: 100%; height: 100%; border: 0; border-radius: 0; }
+.vaultscape-field-name { margin-top: 5px; font-size: var(--font-ui-small); white-space: nowrap; }
+.vaultscape-tab input.vaultscape-field-code { width: 68px; height: 20px; padding: 0; border: 0; background: transparent; box-shadow: none; font: var(--font-ui-smaller) var(--font-monospace); color: var(--text-muted); }
+.vaultscape-tab .vaultscape-field .vaultscape-reset { position: absolute; right: 4px; bottom: 6px; }
+.vaultscape-one { display: inline-flex; align-items: center; gap: 7px; font-size: var(--font-ui-small); color: var(--text-muted); cursor: pointer; }
+
+/* Your own themes. */
+.vaultscape-title.vaultscape-part { margin-top: 14px; }
+.vaultscape-title-tools { display: inline-flex; margin: 0 0 0 auto; }
+.vaultscape-title:has(.vaultscape-title-tools) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vaultscape-own-theme { position: relative; }
+.vaultscape-tab .vaultscape-own-theme button.vaultscape-theme-card { width: 100%; }
+.vaultscape-own-tools { position: absolute; top: 3px; right: 4px; display: flex; opacity: 0.55; }
+.vaultscape-own-theme:hover .vaultscape-own-tools, .vaultscape-own-tools:focus-within { opacity: 1; }
+
+/* The focus timer in the icon bar of Obsidian. */
+.vaultscape-timer { display: flex; flex: none; align-items: center; gap: 5px; padding: 3px 5px; border-radius: 6px; color: var(--icon-color); zoom: var(--vs-ribbon-zoom, 1); cursor: var(--cursor); pointer-events: auto; }
+.vaultscape-timer:hover { color: var(--icon-color-hover); background: var(--background-modifier-hover); }
+.vaultscape-timer-ring { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.vaultscape-timer-ring span { display: grid; place-items: center; }
+.vaultscape-timer-ring svg { width: 18px; height: 18px; }
+.vaultscape-timer.is-on .vaultscape-timer-ring { background: conic-gradient(var(--interactive-accent) var(--vaultscape-turn), var(--background-modifier-border-hover) 0); -webkit-mask: radial-gradient(closest-side, transparent 68%, #000 72%); mask: radial-gradient(closest-side, transparent 68%, #000 72%); }
+.vaultscape-timer.is-break .vaultscape-timer-ring { filter: hue-rotate(150deg); }
+.vaultscape-timer.is-on svg { visibility: hidden; }
+.vaultscape-timer-time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-normal); }
+.vaultscape-timer-time:empty { display: none; }
+.vaultscape-timer.is-paused .vaultscape-timer-time { opacity: 0.55; }
 .is-theme .vaultscape-mock-contrast { position: absolute; right: 10px; bottom: 7px; display: flex; gap: 5px; font-size: 10.5px; line-height: 1.5; }
 .vaultscape-mock-contrast span { padding: 0 6px; border-radius: 4px; background: rgb(0 0 0 / 45%); color: #7fdcb4; white-space: nowrap; }
 .vaultscape-mock-contrast span.is-low { color: #f2c57c; }
@@ -395,39 +437,36 @@ body.vs-studio-fallback {
   --background-secondary: var(--vs-studio-sidebar-bg);
   --text-normal: var(--vs-studio-text);
 }
-body.vs-studio-fallback.vaultscape-on.vs-veil-feather .markdown-preview-sizer,
-body.vs-studio-fallback.vaultscape-on.vs-veil-feather .cm-sizer {
+/* The shade is wider than the text, so the text has one place for each kind. */
+body.vs-studio-fallback { --vs-veil-out: 24px; }
+.is-mobile.vs-studio-fallback { --vs-veil-out: 12px; }
+body.vs-studio-fallback.vaultscape-on :is(.markdown-preview-sizer, .cm-sizer) {
   position: relative;
   z-index: 1;
-  padding: 12px 26px 16px;
+  padding-top: 12px;
+  padding-bottom: 20px;
 }
-body.vs-studio-fallback.vaultscape-on.vs-veil-feather .markdown-preview-sizer::before,
-body.vs-studio-fallback.vaultscape-on.vs-veil-feather .cm-sizer::before {
+body.vs-studio-fallback.vaultscape-on:is(.vs-veil-feather, .vs-veil-card) :is(.markdown-preview-sizer, .cm-sizer)::before {
   content: "";
   position: absolute;
-  inset: -14px -20px -16px -20px;
+  inset: 0 calc(-1 * var(--vs-veil-out));
   z-index: -1;
   pointer-events: none;
   border-radius: var(--vs-card-radius, 12px);
   background-color: var(--vs-studio-veil-bg);
   backdrop-filter: blur(var(--vs-veil-blur, 6px));
+}
+body.vs-studio-fallback.vaultscape-on.vs-veil-feather :is(.markdown-preview-sizer, .cm-sizer)::before {
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%),
-    linear-gradient(180deg, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 24px, #000 calc(100% - 28px), transparent 100%);
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%),
-    linear-gradient(180deg, transparent 0%, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 24px, #000 calc(100% - 28px), transparent 100%);
   mask-composite: intersect;
 }
-body.vs-studio-fallback.vaultscape-on.vs-veil-card .markdown-preview-sizer,
-body.vs-studio-fallback.vaultscape-on.vs-veil-card .cm-sizer {
-  background-color: var(--vs-studio-veil-bg);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--vs-card-radius, 12px);
-  padding: 22px 30px;
-  backdrop-filter: blur(var(--vs-veil-blur, 6px));
-}
+body.vs-studio-fallback.vaultscape-on.vs-veil-card :is(.markdown-preview-sizer, .cm-sizer)::before { border: 1px solid var(--background-modifier-border); }
 body.vs-studio-fallback.vaultscape-on.vs-veil-pane .workspace-split.mod-root .view-content {
   background-color: var(--vs-studio-veil-bg) !important;
   backdrop-filter: blur(var(--vs-veil-blur, 6px));

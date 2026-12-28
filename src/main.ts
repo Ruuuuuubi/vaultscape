@@ -2,10 +2,12 @@ import { debounce, getAllTags, normalizePath, Notice, Plugin, TFile } from "obsi
 import { ATMOS_MODES, BLEND_MODES, HARMONY_MODES, circadianSlotForHour, decodePreset, encodePreset, type PresetPayload } from "./colors";
 import { exportWallpaperLoop, exportWallpaperPng } from "./export";
 import { FocusTimer } from "./focus";
+import { BarTimer } from "./bar-timer";
+import { GraphButton } from "./graph";
 import { listMedia } from "./media";
 import { styleDisplayName, VaultscapePickerModal } from "./picker";
 import { Background } from "./renderer";
-import { hasStyle, paramOf, readSettings, renameStyle, setParam, switchStyle, type VaultscapeSettings } from "./settings";
+import { forgetStyle, hasStyle, paramOf, readSettings, renameStyle, setParam, switchStyle, type VaultscapeSettings } from "./settings";
 import { VaultscapeSettingTab } from "./settings-tab";
 import { DITHER_MODES, FEEL_PRESETS, type FeelPreset, STYLE_GROUPS, STYLES } from "./styles/catalogue";
 import { isOwn, ownStyle } from "./styles/own";
@@ -25,6 +27,8 @@ export default class VaultscapePlugin extends Plugin {
     private pointerAt = "";
     private unloaded = false;
     private statusEl: HTMLElement | null = null;
+    graph!: GraphButton;
+    private barTimer!: BarTimer;
     private lastRotate = Date.now();
     private lastRotateDay = new Date().toDateString();
 
@@ -71,18 +75,10 @@ export default class VaultscapePlugin extends Plugin {
             void navigator.clipboard?.writeText(code);
             new Notice("Vaultscape: copied. Send the text to a friend.");
         } });
-        this.addCommand({ id: "toggle-focus", name: "Start or pause the focus timer", callback: () => {
-            const res = this.focus.toggle();
-            this.background.changed();
-            this.updateStatusBar();
-            new Notice(res === "started" ? `Vaultscape: work for ${this.settings.bgFocusMin} minutes.` : `Vaultscape: the focus timer ${res === "paused" ? "waits" : "continues"}.`);
-        } });
-        this.addCommand({ id: "reset-focus", name: "Stop the focus timer", callback: () => {
-            this.focus.reset();
-            this.background.changed();
-            this.updateStatusBar();
-            new Notice("Vaultscape: the focus timer is off.");
-        } });
+        this.addCommand({ id: "toggle-focus", name: "Start or pause the focus timer", callback: () => this.toggleFocus() });
+        this.addCommand({ id: "reset-focus", name: "Stop the focus timer", callback: () => this.stopFocus() });
+        this.graph = new GraphButton(this);
+        this.addCommand({ id: "center-graph", name: "Centre the graph", checkCallback: (checking) => this.graph.command(checking) });
         this.addCommand({ id: "export-wallpaper", name: "Save the background as a picture", callback: () => {
             void exportWallpaperPng(this.app, this.background, this.settings.bgFolder, 2560, 1440);
         } });
@@ -112,8 +108,12 @@ export default class VaultscapePlugin extends Plugin {
         applyThemeStudio(workspace.rootSplit.doc, this.settings.bgTheme);
         this.background.start();
         this.watchDocument(workspace.rootSplit.doc);
+        this.barTimer = new BarTimer(this);
         this.setupStatusBar();
         this.applyNoteRules();
+        this.graph.sync();
+        this.registerEvent(workspace.on("layout-change", () => { this.graph.sync(); this.barTimer.sync(); }));
+        this.register(() => { this.graph.remove(); this.barTimer.remove(); });
 
         // A film in a hidden window costs power and nobody sees it.
         this.registerDomEvent(workspace.rootSplit.doc, "visibilitychange", () => { if (workspace.rootSplit.doc.hidden) this.background.pauseMedia(); });
@@ -124,6 +124,13 @@ export default class VaultscapePlugin extends Plugin {
                 this.background.changed();
             } else if (s.bgFolder === old) s.bgFolder = file.path; else return;
             this.saveSoon();
+        }));
+        this.registerEvent(this.app.vault.on("delete", (file) => {
+            const st = ownStyle(file.path), shown = this.background.activeStyle() === st;
+            if (!forgetStyle(this.settings, st)) return;
+            this.saveSoon();
+            if (shown) { this.background.overrideStyle = null; this.background.start(true); }
+            this.applyNoteRules();
         }));
         this.registerEvent(this.app.vault.on("modify", (file) => {
             if (this.background.activeStyle() !== ownStyle(file.path)) return;
@@ -260,10 +267,11 @@ export default class VaultscapePlugin extends Plugin {
         if (pick) this.applyStyle(pick, true);
     }
 
-    /* Encodes the active style + visual tuning into a compact shareable VS2:... string. */
-    exportPresetCode(): string {
+    /* The active style with its values, as one line of text. */
+    exportPresetCode(): string { return encodePreset(this.lookOf()); }
+    lookOf(): PresetPayload {
         const s = this.settings, st = s.bgStyle;
-        const payload: PresetPayload = {
+        return {
             style: st,
             p: isOwn(st) ? undefined : rowsOf(st).map((_, i) => paramOf(s, st, i)),
             tint: s.bgTint || undefined,
@@ -280,13 +288,15 @@ export default class VaultscapePlugin extends Plugin {
             dith: s.bgDither || undefined,
             dmode: s.bgDither ? s.bgDitherMode : undefined,
         };
-        return encodePreset(payload);
     }
 
     /* Applies a shareable VS2:... preset string, returning true on success. */
     importPresetCode(raw: string): boolean {
         const data = decodePreset(raw);
-        if (!data || !hasStyle(data.style)) return false;
+        return !!data && this.applyLook(data);
+    }
+    applyLook(data: PresetPayload): boolean {
+        if (!hasStyle(data.style)) return false;
         const s = this.settings;
         if (s.bgStyle !== data.style) switchStyle(s, data.style);
         if (Array.isArray(data.p)) {
@@ -417,16 +427,31 @@ export default class VaultscapePlugin extends Plugin {
         this.updateStatusBar();
     }
 
+    toggleFocus(): void {
+        const res = this.focus.toggle();
+        this.background.changed();
+        this.updateStatusBar();
+        new Notice(res === "started" ? `Vaultscape: work for ${this.settings.bgFocusMin} minutes.` : `Vaultscape: the focus timer ${res === "paused" ? "waits" : "continues"}.`);
+    }
+    stopFocus(): void {
+        this.focus.reset();
+        this.background.changed();
+        this.updateStatusBar();
+        new Notice("Vaultscape: the focus timer is off.");
+    }
+
     updateStatusBar(): void {
+        this.barTimer?.sync();
         if (!this.statusEl) return;
-        const fSnap = this.focus.snapshot();
-        const show = this.settings.bgStatusBar || fSnap.phase !== "off";
+        // The time stands in the icon bar or in the status bar, not in both.
+        const fSnap = this.focus.snapshot(), label = this.barTimer?.shown ? "" : fSnap.label;
+        const show = this.settings.bgStatusBar || !!label;
         this.statusEl.toggle(show);
         if (!show) return;
         const baseLabel = !this.settings.bgEnabled || this.background.overrideOff
             ? "Vaultscape: Off"
             : `${this.background.paused ? "Paused: " : ""}${styleDisplayName(this.background.activeStyle())}`;
-        this.statusEl.setText(fSnap.label ? `${baseLabel}, ${fSnap.label}` : baseLabel);
+        this.statusEl.setText(label ? `${baseLabel}, ${label}` : baseLabel);
     }
 
     /* The background can stop after some minutes without use. Use in any

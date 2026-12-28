@@ -386,10 +386,21 @@ void field(vec2 rp, vec2 p, float px, out float g, out float a) {
                         float lfG = mix(mix(0.14, 0.042, dep) + 0.34 * backlit, 0.13 + 0.14 * bgMist, fogL);
                         float lfInk = mix(0.24, 0.82, dep) * (1.0 - 0.68 * backlit) * (1.0 - fogL);
                         float lfA = mix(0.38, 0.64, dep) + 0.36 * backlit;
+                        float lfH = 0.28 * backlit * dep;
+                        float darkMode = 1.0 - step(0.5, dot(base, vec3(0.3333)));
+                        float nearDark = darkMode * (L == 2 ? 1.0 : (L == 1 ? 0.68 : 0.0));
+                        if (nearDark > 0.001) {
+                            float leafLit = tw.y * (0.62 + 0.55 * rays) * (0.55 + 0.45 * edgeK);
+                            lfG = mix(lfG, mix(0.24 + 0.46 * leafLit, 0.16 + 0.16 * bgMist, fogL), nearDark);
+                            lfInk = mix(lfInk, 0.10 * (1.0 - tw.y) * (1.0 - fogL), nearDark);
+                            lfA = mix(lfA, 0.68 + 0.28 * leafLit, nearDark);
+                            lfH = mix(lfH, (0.14 + 0.32 * leafLit) * dep, nearDark);
+                            sc2 = mix(sc2, (0.25 + 0.45 * rays) * tw.y, tw.x * nearDark * 0.55);
+                        }
                         sg = mix(sg, lfG, tw.x * mix(0.72, 0.96, dep));
                         sa = mix(sa, lfA, tw.x * 0.82);
                         sk = mix(sk, lfInk, tw.x * mix(0.62, 0.94, dep));
-                        sh = mix(sh, 0.28 * backlit * dep, tw.x);
+                        sh = mix(sh, lfH, tw.x);
                     }
                 }
             }

@@ -1,54 +1,198 @@
 /* Styles that look like art: ink, prints and folded paper. */
 
-/* Sumi-e ink wash: traditional East Asian mountain landscape painted in soft
- * graded ink washes on rice paper with atmospheric mist and a distant seal sun. */
+/* Sumi-e ink wash: Song-dynasty shan-shui mountain scroll with 5 clearly stepped ink
+ * ranges darkest at each brush crest and fading smoothly downwards into pale mist,
+ * calligraphic dry-brush edge character, luminous textured moon, and xuan rice paper. */
 export const SUMIE_FIELD = `
+// Calligraphic shan-shui karst massif profile: steep-flanked asymmetric peaks, deep saddles
+// and hand-brushed crag shoulders (no smooth semicircular domes).
+float sumieRidge(float x, float fi) {
+    // Domain-skewed ridge waves create authentic asymmetric brush-drawn peaks (steep rise, sweeping shoulder).
+    float skew = 0.26 * (vn(vec2(x * 1.1 + fi * 4.3, 3.1 + fi)) - 0.5);
+    float xs = x + skew;
+    float n1 = vn(vec2(xs * 1.38 + fi * 6.3 + 2.4, 1.7 + fi * 2.3));
+    float n2 = vn(vec2(xs * 2.95 + fi * 10.1 + 0.9, 4.9 + fi * 1.9));
+    float n3 = vn(vec2(xs * 6.60 + fi * 15.7, 8.7 + fi * 3.1));
+    float n4 = vn(vec2(xs * 16.5 + fi * 23.1, 2.5 + fi * 4.7));
+    // Ridged crag character mixed with noble rounded karst crowns.
+    float crag1 = pow(1.0 - abs(2.0 * n1 - 1.0), 1.45);
+    float dome1 = pow(smoothstep(0.18, 0.88, n1), 1.35);
+    float crag2 = pow(1.0 - abs(2.0 * n2 - 1.0), 1.65);
+    float peak = mix(dome1, crag1, 0.52) * 0.64 + crag2 * 0.24 + (n3 - 0.5) * 0.14 + (n4 - 0.5) * 0.055;
+    return clamp(peak, 0.0, 1.08);
+}
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float u = 1.0 / ref.y, wd = ref.x / ref.y;
-    vec2 q = rp / ref.y;
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = rp / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
     float T = t;
-    // Luminous textured washi rice paper ground so ink peaks stand in crisp relief.
-    float grainP = 0.88 + 0.16 * fbv(q * 22.0) + 0.08 * vn(q * 70.0);
-    float skyMist = 0.36 + 0.32 * smoothstep(0.95, 0.0, q.y);
-    g = skyMist * mix(1.0, grainP, kp[3]); a = 0.16 * smoothstep(0.8, 0.0, q.y); ink = 0.04; hot = 0.0;
+    float paperK = kp[3];
 
-    // Crisp luminous vermilion/accent seal sun in upper sky.
+    // Handmade xuan/washi mulberry paper grain (subtle laid fibers + delicate cotton tooth).
+    float fiberH = vn(vec2(q.x * 26.0, q.y * 165.0));
+    float tooth = vn(q * 62.0 + 3.1);
+    float rag = 0.58 * tooth + 0.42 * fiberH;
+    float paperMod = mix(1.0, 0.90 + 0.20 * rag, paperK);
+
+    // Sky ground:
+    // - Light page (kept from Round 1): crisp clean white xuan rice paper.
+    // - Dark page: tranquil deep night zenith brightening smoothly into a luminous moonlit silver-mist band
+    //   behind the distant ranges so all 5 ink steps read clearly from pale ghost peak to deep sumi foreground!
+    float horBand = smoothstep(0.02, 0.46, q.y) * smoothstep(0.95, 0.32, q.y);
+    float skyDark = (0.11 + 0.46 * horBand * (0.70 + 0.30 * kp[2])) * paperMod;
+    float skyLight = 0.008 + (0.014 * rag) * paperK;
+    float sg = mix(skyDark, skyLight, lightPage);
+    float sa = mix(0.24 * horBand + 0.05, 0.04 * paperK, lightPage);
+    float sk = mix(0.36 * smoothstep(0.28, 0.0, q.y), 0.0, lightPage);
+    float sh = 0.0, slamp = 0.0, sc2 = 0.0;
+
+    // Moon (dark mode: luminous silver-ivory orb with subtle soft lunar maria, spherical limb shading,
+    // glowing moon-mist halo & delicate passing veil cloud — NEVER flat, NEVER dark!)
+    // & warm hand-stamped vermilion seal sun (light mode, kept from Round 1).
     if (kp[4] > 0.01) {
-        vec2 sd = q - vec2(0.76 * wd, 0.22);
-        float sr = 0.062 * kp[4], sl = length(sd + 0.003 * (fbv(q * 28.0) - 0.5));
-        float seal = smoothstep(sr + 2.0 * u, sr - 2.0 * u, sl);
-        float tex = 0.82 + 0.24 * fbv(sd * 55.0 + 3.0);
-        g = mix(g, 0.86 * tex, seal);
-        a = mix(a, 1.0, seal);
-        hot = mix(hot, 0.32 * tex, seal);
+        float xFit = mix(0.72, 1.0, smoothstep(0.45, 1.05, wd));
+        vec2 sunPos = vec2(clamp(0.75 * wd, 0.28, wd - 0.14), 0.20);
+        vec2 sd = q - sunPos;
+        float sr = 0.050 * kp[4] * xFit;
+        float wobble = 0.0012 * (vn(sd * 140.0 + 2.0) - 0.5);
+        float sl = length(sd) + wobble;
+        float disc = smoothstep(sr + 2.0 * u, sr - 1.8 * u, sl);
+        float halo = (exp(-sl / max(sr * 2.4, 0.02)) * 0.28 + exp(-sl / max(sr * 6.5, 0.05)) * 0.14) * (1.0 - lightPage);
+
+        // Luminous realistic moon surface: bright pale ivory (0.76..0.96) with soft subtle maria & limb falloff!
+        vec2 mp = sd / max(sr, 0.005);
+        float mr2 = clamp(dot(mp, mp), 0.0, 1.0);
+        float limb = 0.84 + 0.16 * sqrt(max(1.0 - mr2, 0.0));
+        float sideLight = 0.90 + 0.10 * clamp(dot(mp, normalize(vec2(-0.6, -0.5))) + 0.5, 0.0, 1.0);
+        vec2 mw = vec2(fbv(mp * 2.1 + 1.4), fbv(mp * 2.1 + 7.2)) - 0.5;
+        float maria = smoothstep(0.42, 0.72, fbv(mp * 1.9 + 0.65 * mw + vec2(3.8, 2.4)));
+        // Delicate translucent ribbon of night cloud brushing gently across lower third of the moon.
+        float moonCloud = smoothstep(0.50, 0.82, fbv(vec2(q.x * 4.8 - 0.025 * T, q.y * 15.0 + 1.8)))
+                        * smoothstep(0.05, 0.72, mp.y) * 0.22;
+        float moonVal = clamp((0.96 - 0.18 * maria) * limb * sideLight * (1.0 - moonCloud), 0.64, 0.98);
+        float moonHot = clamp((0.68 - 0.34 * maria) * limb * (1.0 - moonCloud), 0.24, 0.72);
+
+        // Light mode vermilion seal texture (kept from Round 1).
+        float finePore = 0.55 * vn(sd * 240.0 + 4.5) + 0.45 * vn(vec2(sd.x * 110.0, sd.y * 360.0));
+        float stampTex = mix(1.0, 0.86 + 0.22 * finePore, 0.45 + 0.55 * paperK);
+
+        sg = mix(sg + halo, mix(moonVal, 0.14 * stampTex, lightPage), disc);
+        sa = mix(sa + halo * 0.28, mix(0.12 + 0.16 * maria, 0.10, lightPage), disc);
+        slamp = mix(slamp, lightPage * 0.90 * stampTex, disc);
+        sh = mix(sh + halo * 0.16, (1.0 - lightPage) * moonHot, disc);
+        sk *= 1.0 - disc;
     }
 
-    // Layered sumi-e brush mountain ranges: dark ink crests dissolving into pale valley mist.
-    float N = floor(kp[0] + 0.5);
+    // Plan B: Asymmetric Song-dynasty shanshui composition ("one-corner" poise: bold karst massif rising on
+    // the left & lower-right, leaving open luminous mist sky under the moon on the upper-right!).
+    float N = clamp(floor(kp[0] + 0.5), 2.0, 6.0);
+    float inkK = clamp(kp[1], 0.1, 1.5);
+    float mistK = kp[2];
+    float bleedK = kp[5];
+    float xNorm = q.x / max(wd, 0.3);
+
     for (int i = 0; i < 6; i++) {
-        float fi = float(i); if (fi >= N) break;
+        float fi = float(i);
+        if (fi >= N) break;
         float f = N > 1.5 ? fi / (N - 1.0) : 1.0;
-        float freq = mix(1.5, 2.5, f);
-        float X = q.x + 0.010 * T * (0.15 + f);   // the near mountains go past faster
-        float n1 = 1.0 - abs(2.0 * fbv(vec2(X * freq + 4.7 * fi, 2.1 + fi)) - 1.0);
-        float n2 = fbv(vec2(X * freq * 3.1 + 11.0 * fi, 7.3 + fi));
-        float ridge = mix(0.42, 0.84, f) - mix(0.30, 0.22, f) * (n1 * n1 * 0.95 + n2 * 0.25 - 0.10);
-        float bleed = 0.004 + 0.018 * kp[5] * (0.4 + 0.6 * fbv(q * 16.0 + fi));
-        float dy = q.y - ridge;
+
+        // Asymmetric lateral poise per range so the 5 silhouettes interlock dramatically instead of 5 parallel bands!
+        float asym = mix(
+            0.52 + 0.64 * smoothstep(0.68, 0.06, xNorm),          // Soaring distant karst massif on left, calm mist under moon on right!
+            0.50 + 0.64 * smoothstep(0.16, 0.86, abs(xNorm - 0.40) * 1.48),   // Dramatic near framing crags!
+            smoothstep(0.20, 0.85, f)
+        );
+
+        float X = q.x * mix(0.95, 1.32, f) + 0.0070 * T * (0.14 + 0.86 * f) + fi * 1.35;
+        float hR = sumieRidge(X, fi);
+        float hR2 = sumieRidge(X + 0.026, fi);
+        float slope = (hR2 - hR) / 0.026;
+
+        // Generous soaring shan-shui karst peaks with wide misty valley breathing room between every tier!
+        float baseY = mix(0.51, 1.00, pow(f, 0.94));
+        float peakAmp = mix(0.30, 0.40, f) * asym;
+        float ridgeY = baseY - peakAmp * hR;
+
+        // Organic hand-brushed calligraphic ridge edge: horsehair bristle skip + rough paper tooth + wet ink bleed!
+        float bGrain1 = vn(vec2(X * 32.0 + fi * 7.1, ridgeY * 70.0));
+        float bGrain2 = vn(vec2(X * 86.0 + fi * 11.3, q.y * 95.0));
+        float edgeTooth = 0.60 * bGrain1 + 0.40 * bGrain2;
+        // Steep slopes show bolder rough dry-brush crag texture; soft misty passes stay gentler.
+        float steepness = clamp(abs(slope) * 0.55, 0.0, 1.0);
+        float brushJut = (edgeTooth - 0.5) * (0.0068 + 0.0115 * f * (0.45 + 0.55 * steepness)) * (0.45 + 0.55 * paperK);
+        float dy = q.y - (ridgeY + brushJut);
+        float bleed = 1.3 * u + (0.0022 + 0.0060 * bleedK) * mix(1.25, 0.42, f) * (0.40 + 1.15 * edgeTooth);
+        if (dy < -bleed * 1.8) continue;
         float inM = smoothstep(-bleed, bleed, dy);
-        if (inM <= 0.0) continue;
-        // Dark ink pooled along top brush stroke, fading softly back into pale mist below.
-        float crest = exp(-max(dy, 0.0) * mix(10.0, 15.0, f)) * kp[1];
-        float dryBrush = 0.68 + 0.45 * fbv(vec2(X * 18.0 + fi * 4.0, dy * 38.0));
-        float mist = kp[2] * smoothstep(0.0, 0.13, dy) * (1.0 - 0.35 * f) * smoothstep(0.22, 0.62, fbv(vec2(q.x * 1.7 - 0.045 * T + 3.0 * fi, q.y * 5.0 + fi)) + 0.8 * dy);
-        float peakTone = mix(0.36, 0.06, f) * (1.0 - 0.45 * crest * dryBrush);
-        float tone = mix(peakTone, 0.54 * mix(1.0, grainP, kp[3] * 0.5), clamp(mist, 0.0, 0.88));
-        g = mix(g, tone, inM);
-        a = mix(a, 0.30 * crest + 0.14 * (1.0 - f), inM);
-        ink = mix(ink, clamp((0.28 + 0.65 * f) * (1.0 - 0.85 * mist) * (0.65 + 0.45 * crest), 0.0, 0.94), inM);
-        hot *= 1.0 - inM;
+
+        // Diagonal pima-tsun (hemp-fiber) dry-brush strokes sweeping down the mountain flanks from the crest.
+        float sDir = clamp(slope * 0.50, -0.75, 0.75);
+        vec2 brushUv = vec2(X * 26.0 - dy * sDir * 14.0, dy * 32.0 + fi * 5.7);
+        float b1 = vn(brushUv);
+        float b2 = vn(brushUv * vec2(2.7, 1.6) + 4.3);
+        float dryBrush = 0.42 + 0.78 * (0.58 * b1 + 0.42 * b2);
+        // Calligraphic flying-white bristle skips (feibai) right along the brushed top crest!
+        float feibai = mix(1.0, 0.54 + 0.58 * edgeTooth, exp(-max(dy, 0.0) * 52.0) * (0.42 + 0.58 * paperK));
+        float flankShade = smoothstep(-1.1, 1.1, -slope);
+
+        // Rolling pale valley mist ribbons drifting softly between every mountain plane.
+        float mDrift = 0.060 * T * (0.40 + 0.60 * f);
+        float mistN = 0.62 * vn(vec2(q.x * 1.85 - mDrift + fi * 3.7, q.y * 5.6 + fi * 2.1))
+                    + 0.38 * vn(vec2(q.x * 4.20 - mDrift * 1.45 + fi * 7.3, q.y * 10.5 + 1.4));
+
+        // --- LIGHT PAGE (KEPT FROM ROUND 1 — authentic rice paper + layered sumi ink washes) ---
+        float crestPoolL = exp(-max(dy, 0.0) * mix(12.0, 17.0, f));
+        float inkWeightL = clamp((0.40 + 0.60 * crestPoolL) * (0.64 + 0.44 * flankShade) * mix(0.82, dryBrush, 0.58 + 0.34 * paperK) * feibai, 0.12, 1.34);
+        float valleyMistL = clamp(mistK * smoothstep(0.010, 0.072, dy) * mix(0.98, 0.40, pow(f, 1.35))
+                          * smoothstep(0.08, 0.58, mistN + 0.76 * smoothstep(0.020, 0.10, dy)), 0.0, 0.95);
+        float lDepth = pow(f, 0.82);
+        float lightWashG = clamp(mix(0.30, 0.94, lDepth) * inkWeightL * min(inkK, 1.35) * paperMod, 0.08, 0.95);
+        float lightInkHot = clamp(mix(0.06, 0.78, pow(f, 1.05)) * (0.48 + 0.52 * crestPoolL) * (0.62 + 0.38 * dryBrush) * min(inkK, 1.35) * (1.0 - 0.92 * valleyMistL), 0.0, 0.82);
+        float lightToneG = mix(lightWashG, skyLight + 0.008 * paperK, valleyMistL);
+
+        // --- DARK PAGE: TRUE SUMI-E INK WASH — DARKEST AT TOP EDGE dy=0 -> FADES IMMEDIATELY DOWN INTO PALE MIST! ---
+        // Crisp, lush downward wash fade (washDepth 0.028..0.068) so EVERY single ridge clearly dissolves into
+        // luminous pale valley mist BEFORE the next nearer darker ridge rises out of it — ZERO cut-paper dark bands!
+        float washDepth = mix(0.028, 0.068, f) * (0.68 + 0.64 * mistN);
+        float inkFade = exp(-max(dy, 0.0) / max(washDepth, 0.014));
+        // Mist blooms smoothly right down every flank (strong on rows 0..3; nearest row 4 stays grounded deeper at base).
+        float downMist = clamp((1.0 - inkFade) * (0.68 + 0.32 * mistK) * mix(1.0, 0.56, pow(f, 2.0)) * (0.85 + 0.25 * mistN), 0.0, 0.98);
+
+        // FIVE UNMISTAKABLE CLEAR TONAL STEPS AT THE RIDGE CRESTS (far pale -> near pitch ink):
+        // Row 0: 0.35 | Row 1: 0.24 | Row 2: 0.15 | Row 3: 0.068 | Row 4: 0.012
+        float topCrestG = mix(0.35, 0.012, pow(f, 0.88)) * (0.86 + 0.30 * (dryBrush - 0.5)) * paperMod;
+        // Luminous pale valley mist below each ridge (clearly paler than the crest above it & the next crest below it!):
+        // Row 0: 0.62 | Row 1: 0.55 | Row 2: 0.47 | Row 3: 0.37 | Row 4: 0.18
+        float botMistG = mix(0.62, 0.18, pow(f, 1.40)) * (0.90 + 0.18 * mistN) * paperMod;
+        float darkToneG = mix(topCrestG, botMistG, downMist);
+
+        // Matching stepped sumi ink concentration — strictly MAXIMUM at dy=0, tapering monotonically down to 0 in pale mist!
+        float topCrestInk = mix(0.00, 0.95, pow(f, 1.05)) * clamp(inkK, 0.35, 1.25);
+        float darkToneInk = clamp(topCrestInk * inkFade * (0.78 + 0.22 * flankShade) * feibai * (1.0 - 0.88 * downMist), 0.0, 0.95);
+
+        float toneG = mix(darkToneG, lightToneG, lightPage);
+        float toneInk = mix(darkToneInk, clamp(mix(0.06, 0.38, f) * crestPoolL * (1.0 - valleyMistL), 0.0, 0.44), lightPage);
+        float toneA = mix(
+            mix(0.14 * (1.0 - 0.5 * f), 0.30 * (1.0 - 0.30 * f), downMist),
+            mix(mix(0.14, 0.46, lDepth) * (0.6 + 0.4 * crestPoolL), 0.03, valleyMistL),
+            lightPage
+        );
+
+        sg = mix(sg, toneG, inM);
+        sa = mix(sa, toneA, inM);
+        sk = mix(sk, toneInk, inM);
+        sc2 = mix(sc2, mix(downMist * 0.42 * (1.0 - 0.35 * f), valleyMistL * 0.48 * (1.0 - 0.35 * f), lightPage), inM);
+        sh = mix(sh, lightPage * lightInkHot, inM);
+        slamp *= 1.0 - inM;
     }
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    g = clamp(sg, 0.0, 0.96);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    c2 = clamp(sc2, 0.0, 0.72);
+    hot = clamp(sh, 0.0, 0.84);
+    ink = clamp(sk, 0.0, 0.95);
+    lamp = clamp(slamp, 0.0, 0.92);
+    wh = 0.90;
 }
 `;
 
@@ -93,49 +237,63 @@ float heroCurl(vec2 q, vec2 hC, vec2 hRad, float curlAmt, float foamAmt, float p
         d = length(vec2(max(dArc, 0.0), underA * rMid * sc));
     }
 
-    // Unified carved foam SDF: overlapping organic scalloped lobes hugging the breaking arch
-    // plus branching curved woodblock claw-fingers curling forward off the breaking lip!
-    if (foamAmt > 0.01 && r > rIn - 0.28 && r < rIn + thick + 0.72) {
+    // Unified carved foam SDF: scalloped foam crown along the back arch splitting cleanly
+    // into 6 separate plump curved woodblock claw-fingers of varied lengths at the breaking tip.
+    if (foamAmt > 0.01 && r > rIn - 0.70 && r < rIn + thick + 1.30) {
         float fm = min(foamAmt, 1.35);
-        // 1) Continuous scalloped foam crown along the upper breaking arch (s = 0.34 .. 1.0).
-        if (ang > 0.30 && ang < maxA + 0.30) {
-            float tipZ = smoothstep(0.32, 0.92, s);
+        // 1) Scalloped foam crown along the upper arch, narrowing smoothly into the finger root collar
+        // without pinching into a narrow wrist or bloating between the fingers.
+        if (ang > 0.30 && ang < maxA + 0.24) {
+            float tipZ = smoothstep(0.32, 0.86, s);
+            float collarTaper = 1.0 - 0.48 * smoothstep(maxA - 0.82, maxA - 0.12, ang);
             float lob1 = 0.5 + 0.5 * sin(ang * 13.0 - phase * 0.55 + 0.5 * sin(ang * 5.0));
             float lob2 = 0.5 + 0.5 * sin(ang * 25.0 + 1.1);
-            float fOut = rIn + thick + (0.04 + 0.18 * lob1 + 0.07 * lob2) * tipZ * fm;
-            float fIn = rIn + thick - (0.08 + (0.28 + 0.20 * lob1) * tipZ) * thick * fm;
-            float fMid = 0.5 * (fOut + fIn), fHalf = max(0.5 * (fOut - fIn), 0.01);
+            float fOut = rIn + thick + (0.03 + (0.16 * lob1 + 0.06 * lob2) * collarTaper) * tipZ * fm;
+            float fIn = rIn + thick - (0.08 + (0.24 + 0.16 * lob1) * tipZ * collarTaper) * thick * fm;
+            float fMid = 0.5 * (fOut + fIn), fHalf = max(0.5 * (fOut - fIn), 0.018);
             float dCrown = (abs(r - fMid) - fHalf) * sc;
-            // Smoothly taper off both ends of the arch foam.
-            float endA = max(0.44 - ang, ang - (maxA + 0.04));
+            float endA = max(0.44 - ang, ang - (maxA - 0.03));
             if (endA > 0.0) dCrown = length(vec2(max(dCrown, 0.0), endA * rMid * sc));
             dFoam = min(dFoam, dCrown);
         }
-        // 2) 9 distinct slender curved woodblock foam fingers fanning off the breaking brow & curling tip.
-        for (int c = 0; c < 9; c++) {
+        // 2) 6 distinct plump curved woodblock foam fingers of varied lengths sweeping smoothly off the crest.
+        for (int c = 0; c < 6; c++) {
             float fc = float(c);
-            float tF = fc / 8.0;
-            float ca = maxA - 0.88 + 0.96 * tF;
+            float ca = maxA - 0.84;
+            float radFrac = 0.96;
+            float reach = 0.46;
+            float spread = 0.50;
+            float hook = 0.42;
+            float r0 = 0.088;
+            if (c == 1) { ca = maxA - 0.60; radFrac = 0.94; reach = 0.68; spread = 0.42; hook = 0.50; r0 = 0.102; }
+            else if (c == 2) { ca = maxA - 0.38; radFrac = 0.92; reach = 0.44; spread = 0.30; hook = 0.48; r0 = 0.090; }
+            else if (c == 3) { ca = maxA - 0.18; radFrac = 0.88; reach = 0.72; spread = 0.22; hook = 0.56; r0 = 0.108; }
+            else if (c == 4) { ca = maxA - 0.02; radFrac = 0.64; reach = 0.48; spread = -0.06; hook = 0.52; r0 = 0.092; }
+            else if (c == 5) { ca = maxA - 0.04; radFrac = 0.22; reach = 0.36; spread = -0.44; hook = 0.46; r0 = 0.080; }
+
             float cs = clamp((ca + 0.42) / max(maxA + 0.42, 0.5), 0.0, 1.0);
             float crIn = 1.02 - 0.22 * cs * cs;
             float cTh = mix(1.32, 0.24, pow(cs, 0.80)) * (0.88 + 0.12 * sin(cs * 3.14159));
-            float radBase = c < 6 ? (crIn + cTh * 0.92) : (crIn + cTh * mix(0.85, 0.20, (fc - 5.5) / 3.0));
+            float radBase = crIn + cTh * radFrac;
             vec2 baseP = vec2(cos(ca), -sin(ca)) * radBase;
             vec2 tang = vec2(-sin(ca), -cos(ca));
             vec2 outN = vec2(cos(ca), -sin(ca));
-            float alt = mod(fc, 2.0);
-            float sway = 0.06 * sin(phase * 0.7 + fc * 2.1);
-            // Distinct alternating finger lengths so individual carved claws read clearly!
-            float reach = (0.18 + 0.24 * sin(tF * 2.8 + 0.3) + 0.12 * alt) * fm;
-            float spread = mix(0.46, -0.34, tF) + (alt - 0.5) * 0.22 + sway;
-            vec2 dirF = normalize(tang + spread * outN);
-            vec2 tipP = baseP + dirF * reach;
-            // Bend each finger slightly toward the curl direction for an organic claw hook.
-            vec2 midP = 0.52 * baseP + 0.48 * tipP + outN * (0.055 * fm * (1.0 - 0.6 * tF));
-            float r0 = (0.056 + 0.016 * alt) * fm;
-            float r1 = 0.013 * fm;
-            float cl = min(clawSeg(dp, baseP, midP, r0, 0.50 * (r0 + r1)), clawSeg(dp, midP, tipP, 0.50 * (r0 + r1), r1)) * sc;
-            dFoam = sminW(dFoam, cl, 0.005);
+            float sway = 0.04 * sin(phase * 0.7 + fc * 2.1);
+            vec2 dirF = normalize(tang + (spread + sway) * outN);
+            // Smooth downward-and-inward breaking-wave hook perpendicular to dirF.
+            vec2 curlN = vec2(-dirF.y, dirF.x);
+            if (dot(curlN, vec2(0.28, 1.0)) < 0.0) curlN = -curlN;
+            float Lf = reach * fm;
+            vec2 p1 = baseP + dirF * (0.36 * Lf) + curlN * (0.06 * hook * Lf);
+            vec2 p2 = baseP + dirF * (0.72 * Lf) + curlN * (0.22 * hook * Lf);
+            vec2 tipP = baseP + dirF * Lf + curlN * (0.48 * hook * Lf);
+            float w0 = r0 * fm;
+            float w1 = w0 * 0.72;
+            float w2 = w0 * 0.54;
+            float w3 = max(w0 * 0.38, 0.032 * fm);
+            float cl = min(clawSeg(dp, baseP, p1, w0, w1),
+                       min(clawSeg(dp, p1, p2, w1, w2), clawSeg(dp, p2, tipP, w2, w3))) * sc;
+            dFoam = sminW(dFoam, cl, 0.0038);
         }
     }
     return d;

@@ -3,7 +3,7 @@
  * nothing. It only sets CSS variables and classes on the body, and no style
  * element. */
 
-import { hexRgb, type Rgb } from "./colors";
+import { decodeText, encodeText, hexHsl, hexRgb, hslHex, type PresetPayload, type Rgb, rgbHex } from "./colors";
 
 export interface ThemeStudioConfig {
     enabled: boolean;          // opt-in live theme management from Vaultscape
@@ -23,6 +23,13 @@ export interface ThemeStudioConfig {
     customBgDark: string;      // exact hex when darkSurface === "custom"
     customBgLight: string;     // exact hex when lightSurface === "custom"
     headingPalette: string;    // see HEADING_PALETTES
+    // Your own colours, "" = the colour of the theme
+    sideDark: string;
+    textDark: string;
+    headDark: string;
+    sideLight: string;
+    textLight: string;
+    headLight: string;
     typeVoice: "clean" | "editorial" | "technical";
     borderStyle: "subtle" | "crisp" | "minimal" | "elevation" | "glow";
     // Cards and the icon bar
@@ -30,9 +37,9 @@ export interface ThemeStudioConfig {
     cardGap: number;           // 2..20 (px)
     cardRadius: number;        // 0..22 (px)
     ribbonStyle: "dock" | "bar" | "left";
-    ribbonZoom: number;        // 90..160 (%)
-    // Switches of the Vaultscape theme that are on, by class (see THEME_HELPERS).
-    helpers: string[];
+    ribbonZoom: number;        // 90..200 (%)
+    // Small helpers of the Vaultscape theme that are off, by class (see THEME_HELPERS).
+    helpersOff: string[];
     calendarZoom: number;      // 80..160 (%)
     cardScene: boolean;        // a theme card also chooses its background
 }
@@ -53,21 +60,29 @@ export const THEME_STUDIO_DEFAULTS: ThemeStudioConfig = {
     customBgDark: "#27282d",
     customBgLight: "#f8f7f3",
     headingPalette: "classic",
+    sideDark: "",
+    textDark: "",
+    headDark: "",
+    sideLight: "",
+    textLight: "",
+    headLight: "",
     typeVoice: "clean",
     borderStyle: "subtle",
     cards: true,
     cardGap: 8,
     cardRadius: 12,
-    ribbonStyle: "dock",
-    ribbonZoom: 115,
-    helpers: [],
+    ribbonStyle: "bar",
+    ribbonZoom: 150,
+    helpersOff: [],
     calendarZoom: 100,
     cardScene: false,
 };
 
-/* Small switches of the Vaultscape theme: the class, the name and what it does. */
+/* Small helpers of the Vaultscape theme: the class, the name and what it does.
+ * All are on until you switch one off. Off is the class with "-off". */
 export const THEME_HELPERS: [string, string, string][] = [
-    ["vs-side-buttons-bottom", "Side panel buttons at the bottom", "The right one goes to the lower right corner."],
+    ["vs-tabs-above", "Tabs above the cards", "Off: the tabs stand inside the card."],
+    ["vs-side-buttons-bottom", "Side panel buttons at the bottom", "In the two lower corners."],
     ["vs-one-title", "One title in a note", "Hides the file name above a heading 1."],
     ["vs-title-high", "Less space above the title", "On a computer."],
     ["vs-props-small", "Small properties", "More of them fit, also in the side panel."],
@@ -115,13 +130,14 @@ export const LIGHT_SURFACES: Record<string, { label: string; bg: string; voidBg:
     custom: { label: "Your own", bg: "#f8f7f3", voidBg: "#e6e5df", text: "#222629" },
 };
 
-export const HEADING_PALETTES: Record<string, { label: string; h2Dark: string; h2Light: string }> = {
-    classic: { label: "Gold and blue", h2Dark: "#F2C57C", h2Light: "#9A6318" },
-    sand: { label: "Gold and sand", h2Dark: "#F2C57C", h2Light: "#9A6318" },
-    nordic: { label: "Ice blue", h2Dark: "#82cfff", h2Light: "#195f8c" },
-    hearth: { label: "Warm", h2Dark: "#f2be78", h2Light: "#9c5210" },
-    emerald: { label: "Green", h2Dark: "#52d1a8", h2Light: "#157a59" },
-    mono: { label: "No colour", h2Dark: "#d7dde0", h2Light: "#262c33" },
+/* The headings 2, 3 and 4 on a dark and on a light page. */
+export const HEADING_PALETTES: Record<string, { label: string; dark: string[]; light: string[] }> = {
+    classic: { label: "Gold and blue", dark: ["#f2c57c", "#8ec5e8", "#7ad6b3"], light: ["#9a6318", "#246691", "#1c7c5c"] },
+    sand: { label: "Gold and sand", dark: ["#f2c57c", "#e6d5ae", "#cfc3a4"], light: ["#9a6318", "#75602f", "#6b5c3c"] },
+    nordic: { label: "Ice blue", dark: ["#82cfff", "#a8c4e0", "#6ce0cc"], light: ["#195f8c", "#365778", "#157363"] },
+    hearth: { label: "Warm", dark: ["#f2be78", "#e6946c", "#d9b88c"], light: ["#9c5210", "#a64624", "#7d5b2d"] },
+    emerald: { label: "Green", dark: ["#52d1a8", "#8cd4c5", "#f2c57c"], light: ["#157a59", "#286e63", "#946016"] },
+    mono: { label: "No colour", dark: ["#d7dde0", "#b8c2c7", "#9ba6ac"], light: ["#262c33", "#3f4852", "#55606b"] },
 };
 
 export const TYPE_VOICES: Record<ThemeStudioConfig["typeVoice"], string> = {
@@ -148,8 +164,8 @@ export const EXACT_ACCENT_SWATCHES: Record<string, string> = {
 };
 
 export const RIBBON_STYLES: Record<ThemeStudioConfig["ribbonStyle"], string> = {
-    dock: "Bottom, in a box",
     bar: "Bottom, no box",
+    dock: "Bottom, in a box",
     left: "At the left",
 };
 
@@ -170,16 +186,17 @@ export interface ThemeCard {
     scene: string;             // the background that fits
     set: Partial<ThemeStudioConfig>;
 }
+const NO_OWN = { sideDark: "", textDark: "", headDark: "", sideLight: "", textLight: "", headLight: "" };
 const card = (name: string, about: string, light: boolean, scene: string, set: Partial<ThemeStudioConfig>): ThemeCard => ({
     name, about, light, scene,
     set: {
         veilMode: "feather", veilOpacity: 50, veilBlur: 6, sidebarDarken: 26, sidebarOpacity: 92, cardOpacity: 84, glassBlur: 12, contrast: "standard",
-        headingPalette: "classic", typeVoice: "clean", borderStyle: "subtle", cards: true, cardGap: 8, cardRadius: 12, ribbonStyle: "dock", ribbonZoom: 115, ...set,
+        headingPalette: "classic", typeVoice: "clean", borderStyle: "subtle", cards: true, cardGap: 8, cardRadius: 12, ribbonStyle: "bar", ribbonZoom: 150, ...NO_OWN, ...set,
     },
 });
 export const THEME_CARDS: ThemeCard[] = [
     card("Slate", "Blue-grey and green", false, "lofoten", { darkSurface: "slate", exactAccent: "#31b991" }),
-    card("Green night", "Light edges, large icons", false, "aurora", { darkSurface: "green", exactAccent: "#31b991", headingPalette: "sand", borderStyle: "glow", veilOpacity: 42, veilBlur: 0, sidebarDarken: 3, sidebarOpacity: 94, cardRadius: 6, ribbonStyle: "bar", ribbonZoom: 150 }),
+    card("Green night", "Light edges, soft gold", false, "aurora", { darkSurface: "green", exactAccent: "#31b991", headingPalette: "sand", borderStyle: "glow", veilOpacity: 42, veilBlur: 0, sidebarDarken: 3, sidebarOpacity: 94, cardRadius: 6 }),
     card("Frosted", "Text on a glass card", false, "auroracabin", { darkSurface: "deep", exactAccent: "#31b991", veilMode: "card", veilOpacity: 70, veilBlur: 12, contrast: "high", cardRadius: 14, cardGap: 9 }),
     card("Graphite", "Neutral with a cool blue", false, "silkribbon", { darkSurface: "graphite", exactAccent: "#6e8efb", headingPalette: "mono", contrast: "high", cardRadius: 10, cardGap: 7 }),
     card("Warm ink", "Titles as in a book", false, "sumie", { darkSurface: "ink", exactAccent: "#4fb0a2", headingPalette: "hearth", typeVoice: "editorial", borderStyle: "minimal", sidebarDarken: 20, cardRadius: 10 }),
@@ -187,7 +204,7 @@ export const THEME_CARDS: ThemeCard[] = [
     card("Moss", "Soft green, no lines", false, "bamboogrove", { darkSurface: "moss", exactAccent: "#8cc29a", headingPalette: "emerald", borderStyle: "elevation", veilOpacity: 56, cardRadius: 14, cardGap: 9 }),
     card("Dusk", "Plum and lilac", false, "sakura", { darkSurface: "amethyst", exactAccent: "#bda2e6", headingPalette: "hearth", cardRadius: 14 }),
     card("Fjord", "Night blue and ice", false, "fjord", { darkSurface: "nordic", exactAccent: "#6cc4e8", headingPalette: "nordic", borderStyle: "crisp", contrast: "high", sidebarDarken: 30, cardRadius: 10 }),
-    card("Workshop", "Sharp corners, orange", false, "cadtorus", { darkSurface: "graphite", exactAccent: "#e8632f", headingPalette: "mono", typeVoice: "technical", borderStyle: "crisp", veilMode: "pane", veilOpacity: 60, veilBlur: 4, sidebarOpacity: 96, cardOpacity: 92, contrast: "high", cardRadius: 4, cardGap: 6, ribbonStyle: "bar" }),
+    card("Workshop", "Sharp corners, orange", false, "cadtorus", { darkSurface: "graphite", exactAccent: "#e8632f", headingPalette: "mono", typeVoice: "technical", borderStyle: "crisp", veilMode: "pane", veilOpacity: 60, veilBlur: 4, sidebarOpacity: 96, cardOpacity: 92, contrast: "high", cardRadius: 4, cardGap: 6 }),
     card("Black", "For an OLED screen", false, "hole", { darkSurface: "oled", exactAccent: "#31b991", headingPalette: "nordic", borderStyle: "minimal", veilOpacity: 42, sidebarDarken: 15, sidebarOpacity: 86, cardOpacity: 74, contrast: "max", cardRadius: 14, cardGap: 10 }),
     card("Paper", "White and green", true, "zengarden", { lightSurface: "alabaster", exactAccent: "#16795a", veilOpacity: 60, sidebarOpacity: 96, cardOpacity: 94 }),
     card("Cool paper", "Cool white and blue", true, "midnightsun", { lightSurface: "mist", exactAccent: "#2a6fa8", headingPalette: "nordic", borderStyle: "elevation", veilOpacity: 60, sidebarDarken: 18, sidebarOpacity: 96, cardOpacity: 92, cardRadius: 10 }),
@@ -236,6 +253,8 @@ export function effectiveBgHex(cfg: ThemeStudioConfig, isLight: boolean): string
 }
 
 export function effectiveTextHex(cfg: ThemeStudioConfig, isLight: boolean): string {
+    const own = cleanHex(isLight ? cfg.textLight : cfg.textDark);
+    if (own) return own;
     if (isLight) {
         if (cfg.contrast === "max") return "#06080a";
         if (cfg.contrast === "high") return "#131619";
@@ -246,9 +265,45 @@ export function effectiveTextHex(cfg: ThemeStudioConfig, isLight: boolean): stri
     return DARK_SURFACES[cfg.darkSurface]?.text ?? "#d3ded9";
 }
 
+export function effectiveSideHex(cfg: ThemeStudioConfig, isLight: boolean): string {
+    const own = cleanHex(isLight ? cfg.sideLight : cfg.sideDark);
+    if (own) return own;
+    const k = 1 - cfg.sidebarDarken / 100 * (isLight ? 0.25 : 1);
+    return rgbHex(hexRgb(effectiveBgHex(cfg, isLight)).map((v) => v * k) as Rgb);
+}
+
 export function effectiveH2Hex(cfg: ThemeStudioConfig, isLight: boolean): string {
+    const own = cleanHex(isLight ? cfg.headLight : cfg.headDark);
+    if (own) return own;
     const p = HEADING_PALETTES[cfg.headingPalette] ?? HEADING_PALETTES.classic;
-    return isLight ? p.h2Light : p.h2Dark;
+    return (isLight ? p.light : p.dark)[0];
+}
+
+/* The same colour, lighter or darker until you can read it on this page. */
+export function readable(hex: string, page: string, min = 4.5): string {
+    const bg = hexRgb(page), up = relativeLuminance(bg) < 0.18;
+    const [h, s, start] = hexHsl(hex);
+    let out = hex;
+    for (let l = start; l >= 0 && l <= 1 && wcagContrast(hexRgb(out), bg) < min; l += up ? 0.02 : -0.02) out = hslHex(h, s, l);
+    return wcagContrast(hexRgb(out), bg) >= min ? out : up ? "#ffffff" : "#000000";
+}
+
+/* A whole colour scheme from one colour. turn: the step on the colour circle
+ * from the accent to the headings, 0..1. */
+export function schemeFrom(seed: string, isLight: boolean, turn = 0.09): Partial<ThemeStudioConfig> {
+    const [h, s] = hexHsl(seed), soft = Math.min(s, 0.6);
+    if (isLight) {
+        const page = hslHex(h, soft * 0.6, 0.965);
+        return {
+            lightSurface: "custom", customBgLight: page, sideLight: hslHex(h, soft * 0.5, 0.925), textLight: hslHex(h, soft * 0.4, 0.13),
+            headLight: readable(hslHex(h + turn, Math.min(s, 0.75), 0.34), page, 5), exactAccent: readable(cleanHex(seed), page),
+        };
+    }
+    const page = hslHex(h, soft * 0.34, 0.125);
+    return {
+        darkSurface: "custom", customBgDark: page, sideDark: hslHex(h, soft * 0.36, 0.092), textDark: hslHex(h, soft * 0.3, 0.88),
+        headDark: readable(hslHex(h + turn, Math.min(s, 0.8), 0.74), page, 6), exactAccent: readable(cleanHex(seed), page),
+    };
 }
 
 const MANAGED_CLASSES = [
@@ -261,8 +316,9 @@ const MANAGED_CLASSES = [
     "vs-type-clean", "vs-type-editorial", "vs-type-technical",
     "vs-border-subtle", "vs-border-crisp", "vs-border-minimal", "vs-border-elevation", "vs-border-glow",
     "vs-ribbon-dock", "vs-ribbon-bar", "vs-ribbon-left",
+    "vs-own-side", "vs-own-text", "vs-own-head",
     "vs-cards-off", "vs-use-custom-accent", "vs-accent-text-white", "vs-studio-fallback",
-    ...THEME_HELPERS.map(([cls]) => cls),
+    ...THEME_HELPERS.flatMap(([cls]) => [cls, `${cls}-off`]),
 ];
 
 const MANAGED_PROPS = [
@@ -270,6 +326,7 @@ const MANAGED_PROPS = [
     "--vs-card-opacity", "--vs-glass-blur", "--vs-card-gap", "--vs-card-radius", "--vs-ribbon-zoom", "--vs-calendar-zoom",
     "--vs-custom-accent", "--vs-accent", "--interactive-accent", "--color-accent", "--text-accent",
     "--tag-color", "--text-on-accent",
+    "--vs-own-side", "--vs-own-text", "--vs-own-head",
     "--vs-custom-bg", "--vs-bg-base", "--vs-void-base", "--vs-text-base",
     "--vs-studio-veil-bg", "--vs-studio-sidebar-bg", "--vs-studio-text", "--vs-studio-bg",
 ];
@@ -308,8 +365,8 @@ export function buildStandaloneSnippet(cfg: ThemeStudioConfig, configDir = "your
         lines.push(`  --text-on-accent: ${btnInk};`);
     }
     lines.push("}");
-    lines.push(`body.theme-dark { --vs-bg-base: ${darkBg}; --text-normal: ${darkText}; --vs-h2-color: ${h2Dark}; }`);
-    lines.push(`body.theme-light { --vs-bg-base: ${lightBg}; --text-normal: ${lightText}; --vs-h2-color: ${h2Light}; }`);
+    lines.push(`body.theme-dark { --background-secondary: ${effectiveSideHex(cfg, false)}; --vs-bg-base: ${darkBg}; --text-normal: ${darkText}; --vs-h2-color: ${h2Dark}; }`);
+    lines.push(`body.theme-light { --background-secondary: ${effectiveSideHex(cfg, true)}; --vs-bg-base: ${lightBg}; --text-normal: ${lightText}; --vs-h2-color: ${h2Light}; }`);
     return lines.join("\n");
 }
 
@@ -345,7 +402,8 @@ export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
     );
     if (!hasTheme) body.classList.add("vs-studio-fallback");
     if (!cfg.cards) body.classList.add("vs-cards-off");
-    body.classList.add(...cfg.helpers);
+    // Both classes: the version 1.1 of the theme knows only the first one.
+    for (const [cls] of THEME_HELPERS) body.classList.add(cfg.helpersOff.includes(cls) ? `${cls}-off` : cls);
 
     const props: Record<string, string> = {
         "--vs-veil-opacity": (cfg.veilOpacity / 100).toFixed(2),
@@ -391,14 +449,18 @@ export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
         props["--vs-text-base"] = page.text;
     }
 
+    for (const [part, own] of [["side", isLight ? cfg.sideLight : cfg.sideDark], ["text", isLight ? cfg.textLight : cfg.textDark], ["head", isLight ? cfg.headLight : cfg.headDark]]) {
+        if (!cleanHex(own)) continue;
+        body.classList.add(`vs-own-${part}`);
+        props[`--vs-own-${part}`] = cleanHex(own);
+    }
+
     if (!hasTheme) {
         const bg = effectiveBgHex(cfg, isLight);
         const text = effectiveTextHex(cfg, isLight);
         props["--vs-studio-text"] = text;
         props["--vs-studio-bg"] = bg;
-        props["--vs-studio-sidebar-bg"] = isLight
-            ? `color-mix(in srgb, ${bg}, black ${Math.round(cfg.sidebarDarken * 0.25)}%)`
-            : `color-mix(in srgb, ${bg}, black ${cfg.sidebarDarken}%)`;
+        props["--vs-studio-sidebar-bg"] = effectiveSideHex(cfg, isLight);
         props["--vs-studio-veil-bg"] = isLight
             ? `color-mix(in srgb, ${bg} ${cfg.veilOpacity}%, transparent)`
             : `color-mix(in srgb, color-mix(in srgb, ${bg}, black 24%) ${cfg.veilOpacity}%, transparent)`;
@@ -415,14 +477,74 @@ export function clearThemeStudio(doc: Document): boolean {
     return true;
 }
 
+/* The values that a theme holds. The helpers and the calendar are yours: a
+ * theme does not change them. */
+const RANGES: Partial<Record<keyof ThemeStudioConfig, [number, number]>> = {
+    veilOpacity: [0, 95], veilBlur: [0, 24], sidebarDarken: [0, 65], sidebarOpacity: [40, 100], cardOpacity: [30, 98], glassBlur: [0, 28],
+    cardGap: [2, 20], cardRadius: [0, 22], ribbonZoom: [90, 200],
+};
+const LISTS: Partial<Record<keyof ThemeStudioConfig, Record<string, unknown>>> = {
+    veilMode: VEIL_MODES, contrast: CONTRAST_MODES, darkSurface: DARK_SURFACES, lightSurface: LIGHT_SURFACES,
+    headingPalette: HEADING_PALETTES, typeVoice: TYPE_VOICES, borderStyle: BORDER_STYLES, ribbonStyle: RIBBON_STYLES,
+};
+const HEXES = ["exactAccent", "customBgDark", "customBgLight", ...Object.keys(NO_OWN)] as (keyof ThemeStudioConfig)[];
+
+/* Only known names and values in their range. A theme can come from another person. */
+export function cleanTheme(raw: unknown): Partial<ThemeStudioConfig> {
+    const from = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>, out: Record<string, unknown> = {};
+    for (const [k, [lo, hi]] of Object.entries(RANGES)) {
+        const v = from[k];
+        if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.min(hi, Math.max(lo, v));
+    }
+    for (const [k, list] of Object.entries(LISTS)) {
+        const v = from[k];
+        if (typeof v === "string" && Object.prototype.hasOwnProperty.call(list, v)) out[k] = v;
+    }
+    for (const k of HEXES) {
+        const v = from[k];
+        if (typeof v === "string" && (v === "" || cleanHex(v))) out[k] = cleanHex(v);
+    }
+    if (typeof from.cards === "boolean") out.cards = from.cards;
+    return out;
+}
+
+/* A theme that you saved, or that you got from another person. */
+export interface OwnTheme {
+    name: string;
+    light: boolean;
+    set: Partial<ThemeStudioConfig>;
+    look?: PresetPayload;      // the background that belongs to it
+}
+export const MAX_NAME = 24;
+function cleanName(raw: unknown): string { return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : ""; }
+
+export function readOwnTheme(raw: unknown): OwnTheme | null {
+    const t = (raw && typeof raw === "object" ? raw : {}) as Partial<OwnTheme>, set = cleanTheme(t.set);
+    if (Object.keys(set).length < 5) return null;
+    const look = t.look && typeof t.look === "object" && typeof t.look.style === "string" ? { look: t.look } : {};
+    return { name: cleanName(t.name) || "Theme", light: t.light === true, set, ...look };
+}
+
+const THEME_CODE = "VST1:";
+export function encodeTheme(t: OwnTheme): string { return encodeText(THEME_CODE, t); }
+export function decodeTheme(raw: string): OwnTheme | null {
+    const data = decodeText(THEME_CODE, raw);
+    return data ? readOwnTheme(data) : null;
+}
+
 export function readThemeStudio(raw: unknown): ThemeStudioConfig {
-    const t = { ...THEME_STUDIO_DEFAULTS, ...((raw ?? {}) as Partial<ThemeStudioConfig>) };
-    // A choice that this version does not have.
-    if (!(t.darkSurface in DARK_SURFACES)) t.darkSurface = THEME_STUDIO_DEFAULTS.darkSurface;
-    if (!(t.lightSurface in LIGHT_SURFACES)) t.lightSurface = THEME_STUDIO_DEFAULTS.lightSurface;
+    const saved = (raw && typeof raw === "object" ? raw : {}) as Partial<ThemeStudioConfig>;
+    const t: ThemeStudioConfig = { ...THEME_STUDIO_DEFAULTS, ...cleanTheme(saved) };
+    t.enabled = saved.enabled === true;
+    t.cardScene = saved.cardScene === true;
+    if (typeof saved.calendarZoom === "number") t.calendarZoom = Math.min(160, Math.max(80, saved.calendarZoom));
+    const off: unknown = saved.helpersOff;
     // Always a new list, so that a change never reaches the default values.
-    t.helpers = THEME_HELPERS.map(([cls]) => cls).filter((cls) => Array.isArray(t.helpers) && t.helpers.includes(cls));
-    if (!(t.borderStyle in BORDER_STYLES)) t.borderStyle = THEME_STUDIO_DEFAULTS.borderStyle;
-    if (!(t.headingPalette in HEADING_PALETTES)) t.headingPalette = THEME_STUDIO_DEFAULTS.headingPalette;
+    t.helpersOff = THEME_HELPERS.map(([cls]) => cls).filter((cls) => Array.isArray(off) && off.includes(cls));
+    // Up to version 2.1 the bar was small and in a box. Nobody chose that: it was the default.
+    if (!Array.isArray(off)) {
+        if (t.ribbonStyle === "dock") t.ribbonStyle = "bar";
+        if (t.ribbonZoom === 115) t.ribbonZoom = 150;
+    }
     return t;
 }

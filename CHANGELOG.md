@@ -1,5 +1,19 @@
 # Change log
 
+## 2.2.0
+
+- Your own themes. Save the colours, the cards and the background under a name. Copy a theme as text for a friend, and paste the theme of a friend with one click.
+- Your own colours in one row: page, side panels, text, headings and accent. "All from one colour" and "Surprise me" make a whole scheme. "Make it readable" repairs colours with too little contrast.
+- The lists of colours show the colours.
+- The focus timer can stand in the icon bar of Obsidian: Automatic, Focus timer, Add to the bar.
+- A button in the graph moves it to the middle and shows all of it.
+- A delete button for your own pictures and videos. It asks first.
+- Repaired: a style without a picture yet showed no name in its card.
+- The text of a note stays at its place when you change the shade behind it.
+- The icon bar is larger and stands in the middle of the bottom edge, for all ready-made themes. The small helpers of the theme are on at first.
+- Quicker small pictures on the Style tab: only the ones that you see are drawn, and an old picture stays until the new one is ready.
+- Better drawings of 13 styles: Drift ice, Dandelion seeds, Wave rings, Old sea map, Ink mountains, Scan rings, Waterfall, Rose window, Autumn leaves, Rain on glass and more.
+
 ## 2.1.0
 
 - The Theme tab starts with 14 ready-made themes now. One click sets the page, the accent colour, the headings, the borders and the icon bar. Eleven are dark and three are light.

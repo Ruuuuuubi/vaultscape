@@ -56,7 +56,7 @@ Above the tabs are the two main controls: **Visibility**, and **Overall feel** w
 | **Reading** | Fade or darken the picture behind the text, on the whole page, at the edges and on the side panels |
 | **Effects** | Dots, weather, a second style in the same picture, a second colour, film grain, and the real sun and moon of a place |
 | **Automatic** | A new style after some time or with the time of day, a style for a folder, a tag or one note, and a focus timer |
-| **Theme** | Optional: 14 ready-made themes for Obsidian, and the colours, cards and icons one by one |
+| **Theme** | Optional: 14 ready-made themes for Obsidian, your own themes and colours, and a text to share them |
 
 **A style for one note.** Write a property in the note, for example `vaultscape: fjord`, or `vaultscape: off`.
 
@@ -68,7 +68,7 @@ Above the tabs are the two main controls: **Visibility**, and **Overall feel** w
 
 The [Vaultscape theme](https://github.com/Ruuuuuubi/vaultscape-theme) fits the plugin. It is optional. The plugin works with each theme, and the theme works without the plugin.
 
-The theme can also move things. The icon bar goes to the bottom or stays at the left, and the buttons of the side panels can go to the bottom too. More switches make the properties smaller, hide a double title, or show the size of a panel while you change it. These switches are off at first.
+The icon bar stands in the middle of the bottom edge, the tabs stand above the cards, and the buttons of the side panels are in the two lower corners. Small helpers make the properties smaller, hide a double title, or show the size of a pane while you change it. You can switch off each one.
 
 | Dark | Light |
 |---|---|

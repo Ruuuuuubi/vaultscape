@@ -798,73 +798,280 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Rain on a window at night: each drop is a small lens that turns the
- * blurred lights behind the glass upside down. */
+/* Rain on glass (Plan B): macro optical raindrops on a misted rainy-night window,
+ * refracting bold inverted dual-tone city bokeh lights inside convex ball lenses,
+ * with a few slow meandering drops wiping glistening wet trails through the mist. */
 export const GLASS_FIELD = `
-vec2 lights(vec2 q) {                                  // light, accent share
-    float L = 0.0, C = 0.0;
-    for (int i = 0; i < 3; i++) {
-        float n = (2.6 + 1.5 * float(i)) / kp[3];
-        vec2 w = q * n + vec2(3.7 * float(i), 0.012 * t * (1.0 + float(i))), c = floor(w);
-        float h = hash(c + 5.0 * float(i) + 0.7);
-        float th = kp[2] * 0.75 * smoothstep(-0.3, 0.75, (c.y + 0.75 - 0.012 * t * (1.0 + float(i))) / n);
-        if (h > th) continue;
-        vec2 o = 0.5 + 0.36 * (vec2(hash(c + 1.9), hash(c + 7.3)) - 0.5);
-        float r = 0.14 + 0.16 * hash(c + 4.1), d = length(fract(w) - o) / r;
-        float disc = (1.0 - smoothstep(0.80, 1.05, d)) * (0.62 + 0.38 * smoothstep(0.4, 0.95, d));
-        float b = (0.30 + 0.70 * hash(c + 9.9)) * (0.9 + 0.1 * sin(0.7 * t + 20.0 * h)) * smoothstep(0.0, 0.12, th - h);
-        L += disc * b; C += disc * b * step(hash(c + 12.3), 0.35 + peak * 0.7);
+// Out-of-focus rainy city street behind the window: dark sky above, balanced warm (lamp)
+// and cool (accent) blurred street bokeh below.
+// sharp: 0.0 = soft misted window bokeh, 1.0 = focused inverted miniature bokeh inside a drop!
+// Returns vec3(luminance, accentShare, warmLampShare).
+vec3 glassScene(vec2 uv, float sharp, float lightAmt, float lightSz) {
+    float hor = smoothstep(0.28, 0.70, uv.y);
+    float streetBand = exp(-pow2((uv.y - 0.68) / mix(0.30, 0.22, sharp)));
+    float lum = mix(0.022, 0.072, hor) + 0.11 * streetBand * lightAmt;
+    float accS = 0.08 * streetBand * lightAmt;
+    float wrmS = 0.11 * streetBand * lightAmt;
+
+    // Two fast 2x2 bokeh layers (zero cell clipping, balanced 50/50 warm lamp + cool accent!).
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        float n = (i == 0 ? 2.4 : 4.1) / max(lightSz, 0.35);
+        vec2 w = uv * n + vec2(fi * 5.7 + 0.007 * t * (0.6 + fi), fi * 3.1);
+        vec2 c0 = floor(w - 0.5);
+        for (int ox = 0; ox <= 1; ox++) for (int oy = 0; oy <= 1; oy++) {
+            vec2 c = c0 + vec2(float(ox), float(oy));
+            vec2 id = mod(c, 251.0);
+            float h = h3(id + vec2(fi * 17.3 + 1.9, 7.1));
+            float cyNorm = (c.y + 0.5 - fi * 3.1) / n;
+            float yProb = mix(0.18, 0.96, smoothstep(0.18, 0.58, cyNorm));
+            float th = lightAmt * 0.84 * yProb;
+            if (h > th) continue;
+
+            float h2 = h3(id + vec2(13.7, fi * 23.1));
+            float h3v = h3(id + vec2(41.3, fi * 11.7));
+            float h4 = h3(id + vec2(67.9, fi * 31.3));
+            // Keep jitter + blurred bokeh radius strictly inside 2x2 neighborhood (zero cell seams!).
+            vec2 cen = c + 0.5 + 0.24 * (vec2(h2, h3v) - 0.5);
+            vec2 dv = w - cen;
+            float r = (0.16 + 0.14 * h4) * mix(1.04, 0.80, sharp);
+            float d = length(dv) / r;
+            if (d > 1.45) continue;
+
+            // Creamy soft out-of-focus bokeh behind glass; luminous softly-feathered optical discs inside drops
+            // (zero flat painted polka-dot stickers!).
+            float edge = mix(0.42, 0.30, sharp);
+            float disc = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, d)) * mix(0.86, 0.72 + 0.28 * smoothstep(0.35, 0.88, d), sharp);
+            float glow = exp(-d * d * mix(1.8, 2.4, sharp));
+            float shape = mix(disc, 0.56 * disc + 0.44 * glow, sharp);
+            float br = (0.44 + 0.56 * h4) * (0.91 + 0.09 * sin(0.60 * t + 30.0 * h)) * smoothstep(0.0, 0.10, th - h);
+            float isWarm = step(0.50, h3(id + vec2(89.1, fi * 19.7)));
+            float contrib = shape * br * mix(0.76, 1.56, sharp);
+            lum += contrib;
+            wrmS += contrib * isWarm;
+            accS += contrib * (1.0 - isWarm);
+        }
     }
-    return vec2(L, C);
+    return vec3(lum, accS, wrmS);
 }
+
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    vec2 q = rp / ref.y, n = vec2(0.0);
-    float m = 0.0, trail = 0.0, S = kp[4];
-    // Still drops, three sizes. They come and go slowly.
-    for (int i = 0; i < 3; i++) {
-        float k = (15.0 + 16.0 * float(i)) / S;
-        vec2 w = q * k + 7.3 * float(i), c = floor(w);
-        float h = hash(c + 3.3 * float(i)), life = fract(0.03 * t + hash(c + 8.8));
-        if (h > kp[0]) continue;
-        vec2 o = fract(w) - 0.5 - 0.46 * (vec2(hash(c + 2.7), hash(c + 6.1)) - 0.5);
-        o.y *= 0.88; o.x *= 1.0 + 0.5 * o.y;
-        float r = (0.12 + 0.18 * hash(c + 5.9)) * smoothstep(0.0, 0.12, life) * smoothstep(1.0, 0.75, life), d = length(o) / max(r, 0.001);
-        float e = 1.2 * k / ref.y / max(r, 0.01), mm = 1.0 - smoothstep(1.0 - e, 1.0 + e, d);
-        if (mm > m) { m = mm; n = o / max(r, 0.001); }
+    float u = 1.0 / ref.y, wd = ref.x / ref.y;
+    vec2 q = rp / ref.y;
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    float dropK = kp[0];
+    float runK = kp[1];
+    float lightK = kp[2];
+    float lightSz = kp[3];
+    float dropSz = kp[4];
+    float dropStr = kp[5];
+    float lightStr = kp[6];
+    float T = t;
+
+    float m = 0.0;
+    vec2 n = vec2(0.0);
+    vec2 dropC = q;
+    float contactSh = 0.0;
+    float trail = 0.0;
+    float trailRim = 0.0;
+    float trailWipe = 0.0;
+
+    // 1) A few heavy meandering drops running slowly down the glass and wiping glossy clear trails (kp[1]).
+    if (runK > 0.005) {
+        float nc = 3.2 / max(dropSz, 0.45);
+        float gx = q.x * nc;
+        float cx = floor(gx), fx = fract(gx);
+        float hx = h3(vec2(mod(cx, 251.0), 13.7));
+        if (hx < 0.24 + 0.72 * runK) {
+            float h2 = h3(vec2(mod(cx, 251.0), 47.3));
+            float h3v = h3(vec2(mod(cx, 251.0), 83.1));
+            // Strictly monotonic gentle stick-slip creep (smooth acceleration & hesitation).
+            float spd = 0.038 + 0.028 * h2;
+            float slide = spd * (T + 0.58 * sin(T * 0.52 + 19.0 * h3v));
+            float cellH = 1.48;
+            float gy = (q.y - slide) / cellH + 7.3 * h3v;
+            float cy = floor(gy), fy = fract(gy);
+            float hh = h3(vec2(mod(cx, 251.0), mod(cy, 251.0) + 5.1));
+            float wig = 0.5 + 0.17 * (hh - 0.5)
+                      + 0.072 * sin(q.y * 8.2 + 24.0 * hh)
+                      + 0.032 * sin(q.y * 18.5 + 11.0 * h2);
+            float headFy = 0.74 + 0.14 * (hh - 0.5);
+            vec2 o = vec2((fx - wig) / nc, (fy - headFy) * cellH);
+            float rHead = (0.0175 + 0.0095 * hh) * dropSz;
+
+            // Smooth rounded gravity-heavy teardrop (gentle taper upward, zero pointy onion tip!).
+            float upFrac = clamp(-o.y / max(rHead * 1.65, 0.004), 0.0, 1.0);
+            float wScale = 1.0 - 0.34 * upFrac * upFrac;
+            vec2 oo = vec2(o.x / max(wScale, 0.58), o.y * 0.80);
+            float dH = length(oo) / rHead;
+            float aaH = 1.25 * u / max(rHead, 0.002);
+            float mmH = 1.0 - smoothstep(1.0 - aaH, 1.0 + aaH, dH);
+            float shH = smoothstep(1.36, 0.65, length((o - vec2(0.0, rHead * 0.34)) / vec2(rHead * 1.04, rHead * 1.12))) * (1.0 - mmH);
+            contactSh = max(contactSh, shH * 0.52);
+
+            if (mmH > m) {
+                m = mmH;
+                n = oo / max(rHead, 0.002);
+                dropC = q - o;
+            }
+
+            // Glossy cleared wet trail above the running drop with subtle wet-edge sheen (not a dark worm!).
+            float above = clamp(-o.y / (cellH * 0.78), 0.0, 1.0);
+            if (o.y < 0.0 && above < 1.0) {
+                float tw = rHead * (0.56 - 0.32 * pow(above, 0.72)) * (0.86 + 0.14 * sin(q.y * 28.0 + 14.0 * hh));
+                float ax = abs(o.x);
+                float fadeLen = smoothstep(0.0, -rHead * 0.65, o.y) * smoothstep(1.0, 0.10, above);
+                float tMask = smoothstep(tw + 2.0 * u, max(tw - 1.5 * u, 0.0), ax) * fadeLen;
+                // Subtle shimmering highlight along the curved left wet meniscus edge of the water channel.
+                float tSheen = exp(-pow2((o.x + tw * 0.62) / max(tw * 0.32 + 1.5 * u, u))) * fadeLen * 0.55;
+                trail = max(trail, tMask);
+                trailRim = max(trailRim, tSheen);
+                float wZone = smoothstep(rHead * 1.22, rHead * 0.45, ax) * smoothstep(1.0, 0.15, above);
+                trailWipe = max(trailWipe, wZone);
+
+                // Tiny shimmering micro-beadlets left clinging along the cleared wet track.
+                float bk = 24.0 / max(dropSz, 0.5);
+                float by = floor(q.y * bk), bfy = fract(q.y * bk);
+                float bh = h3(vec2(mod(by, 251.0), mod(cx, 251.0) * 7.3 + 3.1));
+                if (bh < 0.44 && o.y < -rHead * 1.5) {
+                    float br = (0.0030 + 0.0044 * bh) * dropSz * smoothstep(1.0, 0.30, above);
+                    vec2 bo = vec2(o.x - (bh - 0.22) * rHead * 0.42, (bfy - 0.5) / bk);
+                    float bd = length(vec2(bo.x, bo.y * 0.90)) / max(br, 1e-4);
+                    float aaB = 1.25 * u / max(br, 0.001);
+                    float bm = 1.0 - smoothstep(1.0 - aaB, 1.0 + aaB, bd);
+                    if (bm > m) {
+                        m = bm;
+                        n = vec2(bo.x, bo.y * 0.90) / max(br, 1e-4);
+                        dropC = q - bo;
+                    }
+                }
+            }
+        }
     }
-    // Drops that run down and leave a track.
-    float nc = 9.0 / S, cx = floor(q.x * nc), hx = hash(vec2(cx, 1.7));
-    if (hx < kp[1]) {
-        float v = 0.10 + 0.13 * hash(vec2(cx, 5.5)), yy = q.y * 0.62 - v * t * 0.6 + 9.0 * hash(vec2(cx, 2.1)), cy = floor(yy), fy = fract(yy);
-        float hh = hash(vec2(cx, cy)), pos = 0.80 + 0.10 * sin(1.3 * t + 20.0 * hh) * hh;
-        float wig = 0.5 + 0.30 * (hh - 0.5) + 0.07 * sin(q.y * 17.0 + 30.0 * hh) + 0.04 * sin(q.y * 41.0 + 9.0 * hh);
-        vec2 o = vec2((fract(q.x * nc) - wig) / nc, (fy - pos) / 0.62);
-        float r = 0.017 * S * (0.75 + 0.5 * hh);
-        vec2 oo = vec2(o.x * (1.0 - 9.0 * min(o.y, 0.0)), o.y * 0.80);
-        float d = length(oo) / r, e = 1.2 / ref.y / r, mm = 1.0 - smoothstep(1.0 - e, 1.0 + e, d);
-        if (mm > m) { m = mm; n = oo / r; }
-        float above = clamp(-o.y / 0.62, 0.0, 1.0), tw = r * 0.62 * (1.0 - 0.6 * above);
-        trail = step(o.y, 0.0) * smoothstep(tw + 0.0015, tw - 0.0015, abs(o.x)) * smoothstep(0.95, 0.35, above);
-        // Small beads that stay in the track.
-        float bk = 38.0 / S, by = floor(q.y * bk), bh = hash(vec2(by, cx + 3.0));
-        vec2 bo = vec2(o.x - 0.004 * (bh - 0.5), (fract(q.y * bk) - 0.5) / bk);
-        float br = 0.0065 * S * bh * smoothstep(1.0, 0.5, above) * step(o.y, -0.012), bd = length(bo) / max(br, 1e-4);
-        float bm = (1.0 - smoothstep(0.8, 1.2, bd)) * step(0.0012, br);
-        if (bm > m) { m = bm; n = bo / max(br, 1e-4); }
+
+    // 2) Clinging stationary raindrops across 3 natural scales (macro hero lenses, mid beads, fine mist).
+    if (dropK > 0.005) {
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float k = (i == 0 ? 6.4 : (i == 1 ? 14.8 : 31.0)) / max(dropSz, 0.45);
+            vec2 w = q * k + vec2(fi * 11.7 + 2.3, fi * 7.1 + 4.9);
+            vec2 c = floor(w), f = fract(w);
+            vec2 id = mod(c, 251.0);
+            float h = h3(id + vec2(3.3 * fi + 1.1, 9.7));
+            float occ = (i == 0 ? 0.36 : (i == 1 ? 0.46 : 0.60)) * dropK;
+            if (h > occ) continue;
+            if (i > 0 && trailWipe > 0.42) continue;
+
+            float h2 = h3(id + vec2(17.1, fi * 13.3));
+            float h3v = h3(id + vec2(29.7, fi * 21.9));
+            float h4 = h3(id + vec2(53.3, fi * 5.7));
+            float life = fract(0.011 * T + h4);
+            float grow = smoothstep(0.0, 0.14, life) * smoothstep(1.0, 0.84, life);
+            if (grow <= 0.01) continue;
+
+            float maxRCell = i == 0 ? 0.26 : (i == 1 ? 0.23 : 0.21);
+            float rCell = mix(maxRCell * 0.48, maxRCell, pow(h2, 0.72)) * grow;
+            vec2 jit = (0.46 - maxRCell) * 2.0 * (vec2(h3v, h4) - 0.5);
+            vec2 o = f - 0.5 - jit;
+            // Subtle gravity sag: narrower crown, heavier lower belly.
+            vec2 oShape = vec2(o.x / (1.0 + 0.16 * clamp(o.y / max(rCell, 0.01), -1.0, 1.0)), o.y * 0.90);
+            float d = length(oShape) / max(rCell, 0.001);
+            float aa = 1.25 * k * u / max(rCell, 0.005);
+            float mm = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+
+            if (i < 2 && mm < 0.98) {
+                float dSh = length((o - vec2(0.0, rCell * 0.30)) / vec2(rCell * 1.02, rCell * 1.12));
+                contactSh = max(contactSh, smoothstep(1.32, 0.65, dSh) * (1.0 - mm) * (i == 0 ? 0.46 : 0.26));
+            }
+            if (mm > m) {
+                m = mm;
+                n = oShape / max(rCell, 0.001);
+                dropC = q - o / k;
+            }
+        }
     }
-    vec2 back = lights(q) * (0.25 + 0.75 * kp[6]), lens = lights(q * vec2(1.0) - n * 0.30 - vec2(0.0, 0.05)) * (0.25 + 0.75 * kp[6]);
-    float rr = clamp(length(n), 0.0, 1.0), mist = 0.10 + 0.10 * fbm(q * 2.0 + 0.01 * t);
-    float bgL = mist + 0.66 * back.x;
-    float edge = smoothstep(0.55, 1.0, rr), hi = exp(-dot(n - vec2(-0.38, -0.45), n - vec2(-0.38, -0.45)) * 16.0);
-    float drop = 0.05 + 1.05 * lens.x * (1.0 - 0.6 * edge) + 0.16 * smoothstep(-0.2, 1.0, n.y) * (1.0 - edge) + 0.65 * hi;
-    bgL = mix(bgL, 0.35 * bgL + 0.45 * back.x, 0.7 * trail);
-    float str = kp[5];
-    drop = mix(bgL, drop, 0.25 + 0.75 * str);
-    hi *= str;
-    g = mix(bgL, drop, m);
-    a = mix(clamp(back.y * 1.2, 0.0, 1.0), clamp(lens.y * 1.3, 0.0, 1.0), m);
-    hot = m * clamp(0.8 * hi + 0.6 * smoothstep(0.5, 1.1, lens.x), 0.0, 1.0) + (1.0 - m) * 0.25 * smoothstep(0.7, 1.4, back.x);
-    ink = str * max(m * edge * 0.85 * (1.0 - hi), 0.45 * trail * (1.0 - m) * (1.0 - clamp(back.x, 0.0, 1.0)));
+
+    // 3) Background blurred night scene behind condensation-misted window (sharper & glossier along wet tracks!).
+    float lGain = 0.45 + 0.95 * lightStr;
+    float mistTex = 0.55 + 0.45 * fbv(q * 2.1 + vec2(0.004 * T, 0.0));
+    float mistAmt = (1.0 - 0.80 * trail) * (0.30 + 0.22 * mistTex);
+    vec3 bg = glassScene(q, 0.55 * trail, lightK, lightSz) * lGain;
+
+    float bgG = mix(0.048 + 0.072 * mistAmt + 0.54 * bg.x, 0.024 + 0.72 * bg.x, trail * 0.78) + 0.08 * trailRim * (1.0 - lightPage);
+    float bgA = clamp(bg.y * (0.90 + 0.45 * trail), 0.0, 1.0);
+    float bgLamp = clamp(bg.z * (0.48 + 0.34 * trail), 0.0, 0.70);
+    float bgHot = 0.20 * smoothstep(0.65, 1.35, bg.x) + 0.14 * trailRim * (1.0 - lightPage);
+    // Keep wet trails glossy & subtle instead of dark opaque worms!
+    float bgInk = mix(0.20, 0.05, lightPage) * (1.0 - clamp(bg.x * 1.4, 0.0, 1.0))
+                + mix(0.16, 0.12, lightPage) * trail * (1.0 - clamp(bg.x * 1.5, 0.0, 1.0));
+    bgG *= 1.0 - 0.36 * contactSh;
+    bgInk = max(bgInk, mix(0.48, 0.22, lightPage) * contactSh);
+
+    float sg = bgG, sa = bgA, slamp = bgLamp, sh = bgHot, sk = bgInk;
+
+    // 4) MACRO BALL-LENS REFRACTION INSIDE EACH RAINDROP (bold upside-down bokeh orbs + crisp caustics!).
+    if (m > 0.001) {
+        float r2 = dot(n, n);
+        float rr = sqrt(min(r2, 1.0));
+        float nz = sqrt(max(1.0 - r2, 0.02));
+
+        // Macro convex refraction: tighter FOV (~0.34) so 1-2 bold recognizable inverted bokeh orbs fill
+        // the upper dome (n.y < 0 looking DOWN into bright street lights), while the lower dome looks UP into dark sky!
+        vec2 refrUV = dropC - n * (0.34 / (0.68 + 0.32 * nz));
+        refrUV.y = mix(refrUV.y, 0.55 - n.y * 0.36, 0.52);
+        // Spherical lens transmission curves light smoothly across the water bead.
+        vec3 lens = glassScene(refrUV, 1.0, lightK, lightSz) * lGain * (0.72 + 0.28 * nz);
+
+        float rimDark = smoothstep(0.72, 0.98, rr);
+        float lowerArc = smoothstep(0.22, 0.90, n.y) * smoothstep(0.52, 0.86, rr) * smoothstep(1.01, 0.88, rr);
+        vec2 hiD = n - vec2(-0.34, -0.38);
+        float specPin = exp(-dot(hiD, hiD) * 26.0);
+        float topRim = smoothstep(0.35, 0.92, -n.y) * smoothstep(0.68, 0.92, rr) * smoothstep(1.0, 0.91, rr);
+        float str = smoothstep(0.0, 0.06, dropStr) * clamp(0.72 + 0.50 * dropStr, 0.0, 1.15);
+        float sMix = clamp(str, 0.0, 1.0);
+
+        float dropG, dropA, dropLamp, dropHot, dropInk;
+        if (lightPage < 0.5) {
+            // Dark night window: glowing inverted bokeh in upper dome, deep dark sky in lower center,
+            // crisp lower caustic crescent, sharp pinpoint specular, dark total-internal-reflection meniscus!
+            float innerLum = 0.032 + 0.96 * lens.x * (1.0 - 0.52 * rimDark)
+                           + 0.44 * lowerArc * (0.55 + 0.72 * clamp(lens.x, 0.0, 1.0))
+                           + 0.18 * topRim + 0.90 * specPin;
+            dropG = mix(bgG, clamp(innerLum, 0.0, 0.98), sMix);
+            dropA = mix(bgA, clamp(lens.y * 1.25 * (1.0 - 0.38 * rimDark) + 0.28 * topRim, 0.0, 1.0), sMix);
+            dropLamp = mix(bgLamp, clamp((lens.z * 0.96 + 0.32 * lowerArc * clamp(lens.z, 0.14, 1.0)) * (1.0 - 0.42 * rimDark), 0.0, 0.96), sMix);
+            dropHot = clamp(0.88 * specPin + 0.44 * lowerArc + 0.52 * smoothstep(0.50, 1.20, lens.x) * (1.0 - rimDark), 0.0, 0.95) * sMix;
+            dropInk = clamp(rimDark * 0.88 * (1.0 - 0.65 * specPin - 0.45 * lowerArc) + 0.26 * (1.0 - clamp(lens.x * 1.8, 0.0, 1.0)) * (1.0 - lowerArc), 0.0, 0.90) * sMix;
+        } else {
+            // Daylight rainy window: optically inverted shading! Upper half of drop refracts darker ground/buildings
+            // below (higher g on light page = deeper shadow!), lower half refracts bright daylight sky above (low g = crisp clear white!),
+            // framed by a fine dark meniscus edge + clear inverted bokeh tint!
+            float dayShade = smoothstep(0.35, -0.82, n.y) * (0.34 + 0.22 * (1.0 - nz));
+            float fineRim = smoothstep(0.82, 0.98, rr) * (0.52 + 0.32 * smoothstep(-0.3, 0.8, n.y));
+            float clearBelly = smoothstep(-0.05, 0.80, n.y) * (1.0 - fineRim);
+            float dG = clamp(dayShade * (1.0 - 0.35 * clearBelly) + fineRim + 0.38 * lens.x * (1.0 - 0.4 * fineRim), 0.02, 0.86);
+            // Bright crisp upper-left window specular glint cuts cleanly to pure white paper!
+            dG = mix(dG, 0.0, clamp(specPin * 0.95 + lowerArc * 0.65, 0.0, 1.0));
+            dropG = mix(bgG, dG, sMix);
+            dropA = mix(bgA, clamp(lens.y * 0.95 + dayShade * 0.45, 0.0, 0.85), sMix);
+            dropLamp = mix(bgLamp, clamp(lens.z * 0.82 * (1.0 - 0.45 * fineRim), 0.0, 0.85), sMix);
+            dropHot = clamp(fineRim * 0.38 * (1.0 - specPin), 0.0, 0.45) * sMix;
+            dropInk = clamp(fineRim * 0.48 * (1.0 - 0.75 * specPin), 0.0, 0.55) * sMix;
+        }
+
+        sg = mix(sg, dropG, m);
+        sa = mix(sa, dropA, m);
+        slamp = mix(slamp, dropLamp, m);
+        sh = mix(sh, dropHot, m);
+        sk = mix(sk, dropInk, m);
+    }
+
+    g = clamp(sg, 0.0, 0.98);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    lamp = clamp(slamp, 0.0, 1.0);
+    hot = clamp(sh, 0.0, 0.94);
+    ink = clamp(sk, 0.0, 0.90);
+    wh = 0.90;
 }
 `;
 
@@ -895,7 +1102,9 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Embers: sparks that rise from a fire below the pane. */
+/* Embers (Plan B): few distinct glowing sparks of genuinely varied sizes rising from
+ * an asymmetric hearth updraft, cooling from white-gold to deep orange via lamp and
+ * extinguishing cleanly as they climb. */
 export const EMBERS_FIELD = `
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
     vec2 q = rp / ref.y;
@@ -1232,97 +1441,548 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Autumn leaves: lobed maple leaves tumbling gracefully in golden forest haze. */
+/* Autumn leaves (Plan B): clean twilight autumn air with three distinct botanical
+ * species (sharp-toothed maple, scalloped oak, fluted ginkgo), sculpted 3D bent
+ * surfaces with crisp branching veins, varied autumn hues, and cinematic DoF. */
 export const AUTUMN_FIELD = `
-void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float u = 1.0 / ref.y;
-    vec2 q = rp / ref.y;
-    float T = t * kp[2];
-    float haze = kp[5] * (0.28 + 0.42 * fbv(q * 1.4 + vec2(0.012 * T, 0.0))) * exp(-q.y * 1.2);
-    g = 0.03 + haze; a = 0.65 * haze; ink = 0.35 * (1.0 - haze); hot = 0.0;
+// Evaluate one of 3 unmistakable botanical leaves in local leaf space p (stem down, tip up).
+// kind: 0 = sharp-toothed 5-lobed sugar maple, 1 = scalloped oak, 2 = cleft fluted ginkgo.
+// Returns vec4(bladeMask, stemMask, veinStrength, curvedHeightZ).
+vec4 autumnLeaf(vec2 p, float kind, float blur, float bendSeed) {
+    // Organic 3D curvature warp (subtle longitudinal arch & gentle cross-blade twist).
+    float curlSign = bendSeed > 0.5 ? 1.0 : -1.0;
+    float curlA = 0.14 * (bendSeed - 0.5);
+    vec2 pw = vec2(p.x + curlA * p.y * p.y, p.y - 0.07 * p.x * p.x);
+    float blade = 0.0, vein = 0.0, stem = 0.0, zSurf = 0.0;
 
-    for (int L = 0; L < 3; L++) {
-        float fl = float(L) / 2.0, n = mix(7.2, 2.5, fl), sp = mix(0.032, 0.072, fl);
-        vec2 s = vec2(q.x - T * sp * kp[3] * 0.65, q.y - T * sp) * n + 14.3 * float(L);
-        vec2 c = floor(s), r = fract(s);
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0);
-            float h1 = h3(id + 0.8 + 11.0 * float(L)), h2 = h3(id + 5.2 + 11.0 * float(L)), h3v = h3(id + 8.7 + 11.0 * float(L));
-            if (h1 > kp[0] * 0.44) continue;
-            float ph = T * (0.8 + 0.8 * h2) + 40.0 * h1;
-            vec2 o = 0.5 + 0.22 * vec2(sin(ph * 0.7), cos(ph * 0.5));
-            float sz = 0.24 * kp[1] * (0.72 + 0.55 * h3v);
-            vec2 d = rot(ph * 0.45 + 6.28 * h2) * (r - k - o) / max(sz, 0.04);
-            // 3D tumble foreshortening.
-            float tilt = 0.42 + 0.58 * abs(cos(ph * 0.85 + 3.0 * h3v));
-            d.y /= tilt;
-            float l = length(d);
-            if (l > 1.30) continue;
-            // Two kinds of leaves: one with five points, and a simple pointed one.
-            float blur = (n * u / max(sz, 0.04)) + 0.12 * kp[4] * fl, blade = 0.0, vein = 0.0, side2 = step(0.0, d.x), saw = 0.0;
-            if (h2 > 0.45) {
-                for (int m = 0; m < 5; m++) {
-                    float fm = float(m), an = m == 0 ? 0.0 : (m < 3 ? 0.88 : 1.92) * (m == 1 || m == 3 ? 1.0 : -1.0), len = m == 0 ? 1.02 : (m < 3 ? 0.92 : 0.60);
-                    vec2 e = rot(an) * (d + vec2(0.0, 0.30)); float s1 = e.y / len; if (s1 < -0.06 || s1 > 1.0) continue;
-                    saw = 0.10 * abs(fract(s1 * 3.6 + 0.2) - 0.5) * smoothstep(0.35, 0.6, s1) * smoothstep(1.0, 0.8, s1);
-                    float w = 0.56 * len * pow(max(s1 + 0.06, 0.0), 0.62) * pow(1.0 - s1, 0.80) + saw;
-                    blade = max(blade, smoothstep(w + blur, w - blur, abs(e.x))); vein = max(vein, exp(-abs(e.x) * 46.0) * smoothstep(1.0, 0.75, s1)); vein = max(vein, 0.45 * exp(-abs(fract((s1 - abs(e.x) * 1.4) * 5.0) - 0.5) * 22.0) * smoothstep(w, 0.6 * w, abs(e.x)));
-                }
-            } else {
-                float yy = (d.y + 0.75) / 1.70, w = 0.92 * pow(clamp(yy, 0.0, 1.0), 0.62) * pow(clamp(1.0 - yy, 0.0, 1.0), 0.95) + 0.018 * abs(fract(yy * 15.0) - 0.5) * step(0.0, yy) * step(yy, 0.95);
-                blade = smoothstep(w + blur, w - blur, abs(d.x)) * smoothstep(-blur, blur, yy) * step(yy, 1.0); vein = max(exp(-abs(d.x) * 44.0), 0.5 * exp(-abs(fract((yy - abs(d.x) * 0.42) * 7.5) - 0.5) * 18.0) * smoothstep(w, 0.7 * w, abs(d.x)));
+    if (kind < 0.5) {
+        // --- KIND 0: CLASSIC SHARP-TOOTHED SUGAR MAPLE LEAF ---
+        // Broad webbed palmate body + 5 sharp pointed triangular-ovate lobes with authentic maple side teeth!
+        vec2 c = pw + vec2(0.0, 0.26);
+        float dBest = 9.0;
+        // 5 overlapping pointed serrated maple lobes (central tall, 2 broad upper-lateral, 2 shorter lower-lateral).
+        for (int m = 0; m < 5; m++) {
+            float sgn = (m == 1 || m == 3) ? 1.0 : -1.0;
+            float an = m == 0 ? 0.0 : (m < 3 ? 0.90 * sgn : 1.78 * sgn);
+            float len = m == 0 ? 1.04 : (m < 3 ? 0.90 : 0.54);
+            vec2 e = rot(an) * c;
+            float s = e.y / len;
+            // Broad maple shoulder + 2 crisp triangular maple side-teeth tapering cleanly to a sharp apex!
+            float sc = clamp(s, 0.0, 1.0);
+            float baseW = (m < 3 ? 0.44 : 0.36) * len * pow(max(sc + 0.05, 0.0), 0.42) * pow(max(1.0 - sc, 0.0), 0.72);
+            // Authentic jagged maple lobe teeth (sharp outer tooth pairs along upper 60% of main lobes!).
+            float teeth = m < 3 ? (0.095 * len * pow(max(1.0 - abs(sc - 0.52) / 0.16, 0.0), 1.4)
+                                 + 0.068 * len * pow(max(1.0 - abs(sc - 0.74) / 0.13, 0.0), 1.4)) : 0.0;
+            float w = baseW + teeth;
+            float dLobe = max(abs(e.x) - w, max(-e.y - 0.05 * len, e.y - len));
+            dBest = min(dBest, dLobe);
+            // Palmate primary rib & chevron secondary veins inside each lobe!
+            if (s > -0.02 && s < 0.98 && abs(e.x) < w + 0.05) {
+                float pV = exp(-abs(e.x) * (m < 3 ? 42.0 : 52.0)) * smoothstep(0.98, 0.70, s);
+                float subV = m < 3 ? (exp(-abs(fract((s - abs(e.x) * 1.15) * 4.5) - 0.5) * 20.0)
+                           * smoothstep(w, w * 0.45, abs(e.x)) * smoothstep(0.10, 0.28, s) * 0.55) : 0.0;
+                vein = max(vein, max(pV, subV));
             }
-            float foot = h2 > 0.45 ? -0.30 : -0.75, stem = smoothstep(0.022 + blur, 0.004, abs(d.x - 0.10 * pow2(d.y - foot))) * step(foot - 0.52, d.y) * step(d.y, foot + 0.05);
-            float inL = max(blade, stem); if (inL <= 0.0) continue;
-            // The leaf is a little folded along its middle, so one half gets more light.
-            float sh = (0.30 + 0.34 * tilt + 0.16 * (side2 - 0.5) + 0.10 * d.y + 0.16 * (fbv(d * 2.4 + 9.0 * h1) - 0.5) + 0.20 * vein * (1.0 - 0.8 * kp[4] * fl)) * mix(0.60, 1.05, fl);
-            float al = inL * mix(0.55, 0.96, fl) * (1.0 - 0.30 * kp[4] * fl);
-            g = mix(g, sh, al);
-            if (h3v > 0.55) c2 = mix(c2, 0.85, al); else a = mix(a, 0.92, al);
-            hot = mix(hot, 0.24 * smoothstep(0.75, 1.0, tilt), al);
-            ink *= 1.0 - al;
+        }
+        // Broad palmate central web connecting the lobes softly (eliminates skinny banana-finger gaps!).
+        float webD = length((c - vec2(0.0, 0.20)) * vec2(0.88, 1.10)) - 0.42;
+        dBest = min(dBest, webD);
+        // Clean shallow cordate basal notch where petiole enters.
+        float notchD = 0.16 - length((c - vec2(0.0, -0.22)) * vec2(1.4, 1.0));
+        dBest = max(dBest, notchD);
+
+        blade = smoothstep(blur, -blur, dBest);
+        vein *= blade;
+        // Slender gently curved maple petiole stem (smooth ends, energy-conserving under DoF blur).
+        float stY = clamp((-0.24 - pw.y) / 0.54, 0.0, 1.0);
+        float stX = 0.10 * stY * stY * curlSign;
+        float stemAtt = 0.022 / (0.022 + blur * 1.1);
+        stem = smoothstep(0.020 + blur, max(0.004 - blur * 0.3, 0.0), abs(pw.x - stX))
+             * smoothstep(-0.18 + blur, -0.22 - blur, pw.y) * smoothstep(-0.80 - blur, -0.74 + blur * 0.5, pw.y) * stemAtt;
+        // Sculpted 3D cupped & curled maple blade (smooth organic leaf trough along midrib + lifted curled tips!).
+        float rC = length(c);
+        zSurf = 0.26 * sqrt(pw.x * pw.x + 0.06) + 0.22 * rC * rC - 0.26 * pw.y * pw.y + 0.24 * pw.x * pw.y * curlSign;
+    } else if (kind < 1.5) {
+        // --- KIND 1: SCALLOPED OAK LEAF ---
+        float s = (pw.y + 0.78) / 1.64;
+        if (s > -0.08 - blur && s < 1.08 + blur) {
+            float sc = clamp(s, 0.0, 1.0);
+            float baseEnv = 0.58 * pow(sc, 0.65) * pow(1.0 - sc, 0.52) * (0.62 + 0.72 * sin(sc * 3.14159));
+            float lobeWave = 0.5 + 0.5 * sin(sc * 22.8 - 1.45);
+            float wOak = baseEnv * (0.56 + 0.64 * pow(lobeWave, 0.85)) * smoothstep(0.0, 0.08, sc) * smoothstep(1.0, 0.90, sc);
+            float dEdge = abs(pw.x) - wOak;
+            blade = smoothstep(blur, -blur, dEdge) * smoothstep(-blur, blur, s) * smoothstep(1.0 + blur, 1.0 - blur, s);
+            float midV = exp(-abs(pw.x) * (36.0 + 18.0 * sc)) * smoothstep(0.98, 0.80, sc);
+            float ribPh = (sc - 0.28 * abs(pw.x) - 0.05 * pw.x * pw.x) * 3.85;
+            float sideV = exp(-abs(fract(ribPh + 0.18) - 0.5) * 19.0) * smoothstep(0.0, 0.08, -dEdge) * smoothstep(0.08, 0.22, sc) * 0.78;
+            vein = clamp(max(midV, sideV), 0.0, 1.0) * blade;
+        }
+        float stY = clamp((-0.76 - pw.y) / 0.26, 0.0, 1.0);
+        float stemAtt = 0.024 / (0.024 + blur * 1.1);
+        stem = smoothstep(0.024 + blur, max(0.005 - blur * 0.3, 0.0), abs(pw.x - 0.05 * stY * stY * curlSign))
+             * smoothstep(-0.70 + blur, -0.76 - blur, pw.y) * smoothstep(-1.02 - blur, -0.96 + blur * 0.5, pw.y) * stemAtt;
+        // Sculpted 3D organic curved oak gutter + dramatic longitudinal arch & twist across lobes!
+        zSurf = 0.34 * sqrt(pw.x * pw.x + 0.05) - 0.28 * pw.y * pw.y + 0.26 * pw.x * pw.y * curlSign;
+    } else {
+        // --- KIND 2: FLUTED FAN-SHAPED GINKGO LEAF ---
+        vec2 c = pw + vec2(0.0, 0.42);
+        float r = length(c);
+        float th = atan(c.x, c.y);
+        float a = abs(th);
+        float outerR = 0.98 + 0.038 * cos(a * 11.0) - 0.25 * exp(-pow2(a / 0.11));
+        float dOuter = r - outerR;
+        // True Euclidean signed distance to the two straight V-fan margins (razor-sharp all the way to the corners!).
+        float dSide = (a - 1.01) * max(r, 0.10);
+        float dFan = max(dOuter, max(dSide, 0.03 - r));
+        blade = smoothstep(blur, -blur, dFan);
+        float fanVeins = (0.5 + 0.5 * cos(th * 46.0)) * smoothstep(0.10, 0.30, r) * smoothstep(outerR, outerR - 0.10, r) * 0.72;
+        float mainRibs = exp(-abs(fract(th * 4.5 + 0.5) - 0.5) * 16.0) * smoothstep(0.05, 0.20, r) * 0.48;
+        vein = clamp(max(fanVeins, mainRibs), 0.0, 1.0) * blade;
+        float stY = clamp((-0.40 - pw.y) / 0.60, 0.0, 1.0);
+        float stX = 0.11 * stY * stY * curlSign;
+        float stemAtt = 0.020 / (0.020 + blur * 1.1);
+        stem = smoothstep(0.018 + blur, max(0.004 - blur * 0.3, 0.0), abs(pw.x - stX))
+             * smoothstep(-0.34 + blur, -0.40 - blur, pw.y) * smoothstep(-1.00 - blur, -0.94 + blur * 0.5, pw.y) * stemAtt;
+        // Fluted saddle-cupped ginkgo fan catching silky 3D waves of light across both lobes!
+        zSurf = 0.30 * (c.x * c.x - 0.55 * c.y * c.y) + 0.055 * cos(th * 6.0) * r;
+    }
+    return vec4(blade, stem, vein, zSurf);
+}
+
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = rp / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    // Slow unhurried swinging fall!
+    float T = t * max(kp[2], 0.05) * 0.24;
+    float wind = kp[3];
+    float mistK = clamp(kp[5], 0.0, 1.50);
+    float dofK = clamp(kp[4], 0.0, 1.0);
+    float leafCount = clamp(kp[0], 0.0, 1.0);
+    float leafScale = clamp(kp[1], 0.40, 2.00);
+
+    // --- 1) CLEAN SERENE AUTUMN TWILIGHT AIR (ZERO lamp ON BACKGROUND -> SPOTLESS 4-dots.png!) ---
+    vec2 sunP = vec2(wind >= 0.0 ? 0.18 * wd : 0.82 * wd, 0.16);
+    float sunGlow = exp(-length(q - sunP) * 1.35) * mistK;
+    float hazeN = 0.62 * fbv(q * 1.25 + vec2(-0.010 * T * sign(wind + 0.001), 0.004 * T))
+                + 0.38 * vn(q * 2.8 + vec2(3.1, 7.4));
+    float airMist = mistK * (0.12 + 0.24 * hazeN) * exp(-q.y * 0.95);
+
+    // Dark mode: deep quiet autumn twilight air (cool-dark velvet ground so golden/crimson leaves glow!).
+    // Light mode: crisp airy ivory-white morning paper.
+    float sg = mix(0.020 + 0.18 * sunGlow + 0.11 * airMist, 0.006 + 0.014 * hazeN, lightPage);
+    float sa = mix(0.42 * sunGlow + 0.26 * airMist, 0.10 * sunGlow, lightPage);
+    float sc2 = 0.0;
+    float sh = mix(0.08 * sunGlow * sunGlow, 0.0, lightPage);
+    float sk = mix(0.46 * (1.0 - clamp(sunGlow * 1.4 + airMist, 0.0, 1.0)), 0.0, lightPage);
+    float sl = 0.0; // Strictly zero lamp on wide sky -> zero orange dither bullseyes in 4-dots.png!
+
+    // --- 2) THREE PHOTOGRAPHIC DEPTH LAYERS: FAR MISTY -> MID CRISP HERO -> NEAR SOFT BOKEH! ---
+    vec3 lightDir = normalize(vec3(wind >= 0.0 ? -0.62 : 0.62, -0.58, 0.52));
+    for (int L = 0; L < 3; L++) {
+        float gridN = L == 0 ? 5.2 : (L == 1 ? 2.85 : 1.55);
+        float fallSpd = L == 0 ? 0.016 : (L == 1 ? 0.028 : 0.040);
+        float windSpd = fallSpd * wind * 0.58;
+        vec2 sCoord = vec2(q.x - T * windSpd, q.y - T * fallSpd) * gridN + vec2(11.3, 19.7) * float(L);
+        vec2 cell = floor(sCoord), fracP = fract(sCoord);
+
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 k = vec2(float(i), float(j));
+            vec2 id = mod(cell + k, 251.0);
+            float h1 = h3(id + 1.3 + 13.0 * float(L));
+            float h2 = h3(id + 5.7 + 13.0 * float(L));
+            float h3v = h3(id + 9.9 + 13.0 * float(L));
+            float h4 = h3(id + 15.1 + 13.0 * float(L));
+            // Natural organic breeze density (2-3 unmistakable soft foreground bokeh leaves + crisp mid & far!).
+            float occ = L == 0 ? 0.60 : (L == 1 ? 0.64 : 0.46);
+            if (h1 > leafCount * occ) continue;
+
+            // Slow, graceful pendulum swinging fall (leaves rock gently back & forth on the air cushion!).
+            float freq = 0.44 + 0.30 * h2;
+            float ph = T * freq + 40.0 * h1;
+            float swingX = 0.25 * sin(ph) + 0.05 * sin(ph * 2.0 + 1.1);
+            float swingY = 0.075 * cos(ph * 2.0);
+            vec2 ctr = 0.5 + vec2(swingX, swingY) + 0.14 * (vec2(h3v, h4) - 0.5);
+
+            // Distinct scale hierarchy: far small, mid sculptural hero, near big cinematic foreground bokeh!
+            float sz = (L == 0 ? 0.20 : (L == 1 ? 0.32 : 0.46)) * leafScale * (0.78 + 0.44 * h3v);
+            float roll = 0.56 * cos(ph) + 0.28 * clamp(wind, -1.5, 1.5) + (h4 - 0.5) * 1.15;
+            vec2 rel = (fracP - k - ctr) / max(sz, 0.04);
+            vec2 d = rot(-roll) * rel;
+            float pitchAng = 0.62 * sin(ph * 0.72 + 4.2 * h3v);
+            float pitchScale = 0.50 + 0.50 * cos(pitchAng);
+            d.y /= pitchScale;
+            if (dot(d, d) > 2.35) continue;
+
+            // 3 distinct species evenly represented: Maple (0), Oak (1), Ginkgo (2).
+            float kind = floor(fract(h2 * 3.0 + 0.33 * float(L)) * 3.0);
+            float pxL = gridN * u / max(sz, 0.04);
+            // Cinematic optical DoF: mid sharp, far gently soft in mist, near softly out-of-focus foreground bokeh!
+            float dofBlur = L == 2 ? (0.20 * dofK + 0.028) : (L == 0 ? (0.022 * dofK) : 0.0);
+            float blur = pxL * 1.10 + dofBlur;
+
+            vec4 lf = autumnLeaf(d, kind, blur, h4);
+            float inL = clamp(max(lf.x, lf.y), 0.0, 1.0);
+            if (inL <= 0.001) continue;
+
+            // True 3D bent-surface normal -> sculptural highlight rolling across curved lobes + shaded opposite fold!
+            float epsL = 0.055;
+            float zX = autumnLeaf(d + vec2(epsL, 0.0), kind, blur, h4).w;
+            float zY = autumnLeaf(d + vec2(0.0, epsL), kind, blur, h4).w;
+            vec3 nLocal = normalize(vec3((lf.w - zX) / epsL, (lf.w - zY) / epsL, 0.56));
+            vec2 nXY = rot(roll) * nLocal.xy;
+            vec3 n3 = normalize(vec3(nXY.x, nXY.y * pitchScale - nLocal.z * sin(pitchAng) * 0.52, nLocal.z * pitchScale));
+
+            // Strong sculptural 3D light vs shadow roll over the bent surface (like silkribbon!).
+            float ndl = dot(n3, lightDir);
+            float diff = clamp(ndl * 0.68 + 0.36, 0.06, 1.0);
+            float spec = pow(max(dot(n3, normalize(lightDir + vec3(0.0, 0.0, 1.0))), 0.0), 12.0) * 0.36;
+            float edgeRim = pow(1.0 - max(abs(n3.z), 0.0), 2.1) * 0.30;
+            float mottle = 0.84 + 0.30 * fbv(d * 2.8 + vec2(h1 * 9.0, h3v * 7.0));
+            // Crisp dark vascular veins on sharp mid-ground leaves, melting away softly on out-of-focus near bokeh!
+            float veinVis = lf.z * (1.0 - 0.88 * smoothstep(0.02, 0.16, dofBlur));
+            float isStem = lf.y * (1.0 - lf.x * 0.85);
+
+            // Rich multi-hue autumn botanical harmony (NOT uniform flat peach!):
+            // - Ginkgo (kind 2): luminous butter-gold (warmGold ~ 0.95)
+            // - Oak (kind 1): warm burnished bronze-russet (warmGold ~ 0.64..0.82)
+            // - Maple (kind 0): alternating scarlet-russet & deep wine-amethyst (warmGold ~ 0.16..0.78!)
+            float warmGold = kind > 1.5 ? 0.96 : (kind > 0.5 ? mix(0.62, 0.84, h3v) : mix(0.14, 0.82, smoothstep(0.20, 0.80, h3v)));
+            float wineTint = kind < 0.5 ? clamp((0.68 - warmGold) * 1.45, 0.0, 0.95) : 0.10;
+
+            // Depth contrast: far veiled in twilight mist, mid rich & crisp, near translucent soft bokeh!
+            float depthDim = L == 0 ? 0.52 : (L == 1 ? 1.0 : 0.86);
+            float bokehAlpha = L == 2 ? (0.84 - 0.44 * dofK) : (L == 0 ? 0.68 : 0.98);
+            float alpha = inL * bokehAlpha;
+
+            // Dark mode: sculptural 3D bent leaf with bright lit crest, deep shadow fold, and crisp dark vascular veins!
+            float leafDarkG = clamp(((0.14 + 0.68 * diff + spec + edgeRim) * mottle - 0.28 * veinVis) * depthDim, 0.06, 0.96);
+            leafDarkG = mix(leafDarkG, 0.14 * depthDim, isStem);
+            // Light mode: crisp botanical pressed/sunlit leaves (golden ginkgo via lamp, deep crimson/russet maple & oak via g+a!).
+            float leafLightG = clamp(mix(0.70 - 0.30 * diff, 0.18 + 0.30 * (1.0 - diff), warmGold) * mottle + 0.30 * veinVis, 0.08, 0.88);
+            leafLightG = mix(leafLightG, 0.76, isStem);
+
+            sg = mix(sg, mix(leafDarkG, leafLightG, lightPage), alpha);
+            sa = mix(sa, mix(clamp(0.42 + 0.58 * (1.0 - warmGold * 0.45), 0.0, 1.0), clamp(0.68 + 0.26 * wineTint, 0.0, 0.95), lightPage), alpha);
+            sc2 = mix(sc2, wineTint * 0.82, alpha);
+            sl = mix(sl, clamp(warmGold * (0.64 + 0.36 * diff) * (1.0 - 0.70 * isStem) * mix(1.0, 0.92, lightPage), 0.0, 0.96), alpha);
+            sh = mix(sh, mix(clamp((0.38 * spec + 0.28 * edgeRim + 0.22 * diff * warmGold) * depthDim * (1.0 - 0.7 * veinVis), 0.0, 0.74),
+                             clamp(0.48 * veinVis + 0.32 * isStem + 0.28 * wineTint * (1.0 - diff), 0.0, 0.68), lightPage), alpha);
+            sk = mix(sk, mix(clamp(0.62 * (1.0 - diff) + 0.38 * veinVis * depthDim + 0.40 * isStem, 0.0, 0.82),
+                             clamp(0.30 * (1.0 - warmGold) + 0.28 * isStem, 0.0, 0.48), lightPage), alpha);
         }
     }
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    g = clamp(sg, 0.0, 0.98);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    c2 = clamp(sc2, 0.0, 0.85);
+    hot = clamp(sh, 0.0, 0.84);
+    ink = clamp(sk, 0.0, 0.88);
+    lamp = clamp(sl, 0.0, 0.96);
+    wh = 0.92;
 }
 `;
 
-/* Dandelion seeds: gossamer parachute seeds drifting lazily on sunlit air. */
+/* Dandelion: intimate macro portrait of a backlit dandelion clock shedding gossamer
+ * parachute seeds — each drawn with a fine stem, small dark achene, and 22 separate
+ * smoothly curved silky pappus hairs with clean air between them. */
 export const DANDELION_FIELD = `
-void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float u = 1.0 / ref.y, wd = ref.x / ref.y;
-    vec2 q = rp / ref.y;
-    float T = t * kp[3] * 0.55;
-    float sun = kp[4] * exp(-length(q - vec2(0.78 * wd, 0.22)) * 1.45);
-    g = 0.03 + 0.34 * sun; a = 0.72 * sun; ink = 0.30 * (1.0 - sun); hot = 0.14 * sun * sun;
+// One botanical dandelion seed: fine stem, small dark achene, and 22 separate smoothly curved
+// silky hairs projected in 3D (smooth quadratic Bezier curves — zero elbow kinks, energy-conserving bokeh!).
+vec3 drawDandSeed(vec2 p, float seedId, float pitch, float pxL, float dofBlur) {
+    if (length(p - vec2(0.0, 0.06)) > 1.34) return vec3(0.0);
+    float pxW = max(pxL * 1.05, 0.0046);
+    float blurAtten = 1.0 / (1.0 + dofBlur / max(pxW * 1.35, 0.006));
+    float bend = (h3(vec2(seedId, 3.1)) - 0.5) * 0.14;
 
-    for (int L = 0; L < 3; L++) {
-        float fl = float(L) / 2.0, n = mix(5.8, 2.0, fl);
-        vec2 s = vec2(q.x - T * 0.045 * kp[2] * (0.4 + 0.8 * fl), q.y + T * 0.025 * (0.4 + 0.7 * fl)) * n + 11.7 * float(L);
-        vec2 c = floor(s), r = fract(s);
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-            vec2 k = vec2(float(i), float(j)), id = mod(c + k, 251.0);
-            float h1 = h3(id + 1.1 + 17.0 * float(L)), h2 = h3(id + 6.4 + 17.0 * float(L));
-            if (h1 > kp[0] * 0.44) continue;
-            float sw = T * (0.5 + 0.5 * h2) + 40.0 * h1;
-            vec2 o = 0.5 + 0.20 * vec2(sin(sw * 0.6), cos(sw * 0.8));
-            float sz = 0.34 * kp[1] * (0.72 + 0.55 * h2);
-            vec2 d = rot(0.35 * sin(sw * 0.7) + 0.4 * (h1 - 0.5)) * (r - k - o) / max(sz, 0.04);
-            if (length(d) > 1.35) continue;
-            float b = (n * u / max(sz, 0.04)) + 0.05 * kp[5] * fl;
-            float stem = smoothstep(0.008 + 0.7 * b, 0.0, abs(d.x)) * 0.75 * step(-0.22, d.y) * step(d.y, 0.78);
-            float seed = smoothstep(0.075 + b, 0.015, length((d - vec2(0.0, 0.82)) * vec2(1.8, 1.0)));
-            vec2 uo = d - vec2(0.0, -0.22);
-            float ul = length(uo), ua = atan(uo.y, uo.x);
-            float fan = step(ua, -0.18) * step(-2.96, ua) * smoothstep(0.74 + b, 0.06, ul);
-            float fil = pow(0.5 + 0.5 * cos(ua * 20.0), 4.0) * fan;
-            float puff = exp(-ul * ul * 4.5) * 0.45 * step(uo.y, 0.12);
-            float shape = clamp(max(max(stem, seed), fil) + puff, 0.0, 1.0);
-            float al = shape * mix(0.55, 1.0, fl) * (1.0 - 0.20 * kp[5] * fl);
-            g += al * 0.95; a = max(a, al * (0.55 + 0.45 * sun)); hot = max(hot, al * (0.62 * fil + 0.45 * seed + 0.25 * puff));
-            ink *= 1.0 - 0.7 * al;
+    // 1) Slender curved beak (stem) from hub (0,0) down to top of achene (+0.70).
+    float stT = clamp(p.y / 0.70, 0.0, 1.0);
+    float stX = bend * stT * stT;
+    float dStem = abs(p.x - stX);
+    float inStemY = smoothstep(-pxW - dofBlur, pxW + dofBlur, p.y) * smoothstep(0.72 + pxW + dofBlur, 0.67, p.y);
+    float stemR = mix(0.0052, 0.0092, stT) + pxW * 0.85;
+    float stem = smoothstep(stemR + dofBlur * 1.3, max(stemR * 0.25 - dofBlur * 0.2, 0.0), dStem) * inStemY * mix(1.0, blurAtten, 0.72);
+    float collar = smoothstep(0.024 + pxW + dofBlur, 0.006, length(p)) * mix(1.0, blurAtten, 0.65);
+
+    // 2) Small dark slender achene (seed kernel) at bottom (+0.68..+1.00).
+    vec2 ap = p - vec2(bend, 0.84);
+    ap = rot(-bend * 1.8) * ap;
+    float ay = (ap.y + 0.16) / 0.32;
+    float aw = 0.050 * sin(clamp(ay, 0.0, 1.0) * 3.14159) * (1.0 - 0.28 * ay);
+    float edgeW = pxW + dofBlur * 1.1;
+    float inAchene = smoothstep(aw + edgeW, max(aw - edgeW * 0.6, 0.0), abs(ap.x))
+                   * smoothstep(-edgeW, edgeW, ay) * smoothstep(1.0 + edgeW, 1.0 - edgeW, ay) * mix(1.0, blurAtten, 0.45);
+    float acheneRim = inAchene * smoothstep(-0.014, 0.036, ap.x) * (1.0 - 0.45 * ay);
+
+    // 3) 22 separate fine silky hairs in a 3D shallow upturned open umbrella (smooth Bezier curves, zero kinks!).
+    float hairL = 0.0;
+    float cP = cos(pitch), sP = sin(pitch);
+    if (p.y < 0.42 && p.y > -1.02 && abs(p.x) < 1.14) {
+        for (int i = 0; i < 22; i++) {
+            float fi = float(i);
+            float hA = h3(vec2(seedId * 13.7 + fi, 1.7));
+            float hL = h3(vec2(seedId * 13.7 + fi, 5.9));
+            float hC = h3(vec2(seedId * 13.7 + fi, 9.3));
+            float phi = (fi + 0.18 + 0.64 * hA) * (6.283185 / 22.0);
+            float tier = mod(fi, 2.0);
+            // Varied hair lengths (0.60..1.04) and gentle open cup angle.
+            float len = mix(0.60, 1.02, hL) * mix(0.90, 1.04, tier);
+            float openR = len * mix(0.84, 0.98, tier);
+            float liftY = len * mix(0.56, 0.36, tier) + 0.10 * (hC - 0.5);
+
+            float x3 = openR * cos(phi);
+            float z3 = openR * sin(phi);
+            vec2 tip = vec2(x3, -liftY * cP + z3 * sP);
+            // Control point drops slightly lower than chord midpoint -> smooth graceful upward-flaring botanical arc!
+            vec2 ctrl = tip * 0.50 + vec2(0.0, (0.14 + 0.06 * hC) * len * cP);
+
+            // Closest point on smooth quadratic Bezier B(s) = 2*(1-s)*s*ctrl + s*s*tip (1 Newton polish step!).
+            float tipLen2 = max(dot(tip, tip), 1e-6);
+            float s = clamp(dot(p, tip) / tipLen2, 0.0, 1.0);
+            vec2 B = (2.0 * (1.0 - s) * ctrl + s * tip) * s;
+            vec2 dB = 2.0 * (1.0 - s) * ctrl + 2.0 * s * (tip - ctrl);
+            s = clamp(s + dot(p - B, dB) / max(dot(dB, dB), 1e-5), 0.0, 1.0);
+            B = (2.0 * (1.0 - s) * ctrl + s * tip) * s;
+            float dh = length(p - B);
+
+            // Constant >= 1px width (zero dotted aliasing!) + soft silky alpha fade toward delicate tips.
+            float hw = max(pxL * 0.90, 0.0038) + dofBlur * (1.2 + 0.45 * s);
+            float core = exp(-pow2(dh / max(hw * 0.66, 0.002))) * blurAtten;
+            float sheen = exp(-pow2(dh / max(hw * 1.85, 0.005))) * 0.18 * blurAtten;
+            float tipAlpha = smoothstep(0.0, 0.06, s) * mix(1.0, 0.52, smoothstep(0.66, 1.0, s));
+            float depthShade = mix(0.45, 1.0, smoothstep(-0.92, 0.82, sin(phi)));
+            hairL = max(hairL, (core + sheen) * tipAlpha * depthShade);
         }
     }
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    float brightPart = clamp(max(hairL, max(stem * 0.76, collar * 0.86)), 0.0, 1.0);
+    return vec3(brightPart, acheneRim, inAchene);
+}
+
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = rp / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    float T = t * max(kp[3], 0.05) * 0.25;
+    float windDir = kp[2] >= 0.0 ? 1.0 : -1.0;
+    float windMag = abs(kp[2]);
+
+    // Soft backlit sunlight from upper-right (clean g+a gradient, zero orange bullseye in dither mode).
+    vec2 sunPos = vec2(windDir > 0.0 ? 0.86 * wd : 0.14 * wd, 0.16);
+    float sunD = length(q - sunPos);
+    float sunGlow = kp[4] * (0.46 * exp(-sunD * 1.25) + 0.20 * exp(-sunD * 2.9));
+    float airHaze = 0.05 * fbv(q * 1.5 + vec2(-0.008 * T * windDir, 0.004 * T));
+
+    float sg = mix(0.020 + 0.32 * sunGlow + airHaze, 0.008 + 0.02 * airHaze, lightPage);
+    float sa = mix(0.70 * sunGlow + 0.16 * airHaze, 0.16 * sunGlow, lightPage);
+    float sk = mix(0.40 * (1.0 - clamp(sunGlow * 1.5, 0.0, 1.0)), 0.0, lightPage);
+    float sh = mix(0.12 * sunGlow * sunGlow, 0.0, lightPage);
+    float sl = 0.0;
+
+    // --- Intimate macro corner composition: lush luminous dandelion clock at lower-left ---
+    vec2 headC = vec2(windDir > 0.0 ? 0.16 * wd : 0.84 * wd, 0.72);
+    float sway = 0.009 * (0.35 + 0.65 * windMag) * sin(0.52 * T + 0.4) + 0.003 * sin(1.18 * T);
+    headC.x += sway * windDir;
+    float headR = 0.275 * clamp(kp[1], 0.55, 1.55);
+
+    // 1) Slender graceful curving botanical stem entering from bottom-left.
+    if (q.y > headC.y + headR * 0.14) {
+        float sy = clamp((q.y - (headC.y + headR * 0.18)) / max(1.04 - headC.y, 0.18), 0.0, 1.0);
+        float stemX = headC.x - windDir * (0.044 * sy + 0.018 * sy * sy) - sway * windDir * sy;
+        float stemW = mix(0.010, 0.015, sy) * clamp(kp[1], 0.6, 1.4);
+        float dx = (q.x - stemX) / stemW;
+        float inSt = smoothstep(1.0 + 1.4 * u / stemW, 1.0 - 1.4 * u / stemW, abs(dx));
+        if (inSt > 0.001) {
+            float cyl = sqrt(max(1.0 - dx * dx, 0.0));
+            float rimL = smoothstep(-0.2, 0.9, dx * windDir);
+            float stDark = 0.09 + 0.16 * cyl + 0.26 * rimL * (0.4 + 0.6 * kp[4]);
+            float stLight = 0.56 - 0.16 * rimL + 0.16 * (1.0 - cyl);
+            sg = mix(sg, mix(stDark, stLight, lightPage), inSt);
+            sa = mix(sa, mix(0.30 + 0.36 * rimL, 0.30, lightPage), inSt);
+            sk = mix(sk, mix(0.56 * (1.0 - rimL), 0.32, lightPage), inSt);
+            sh *= 1.0 - inSt;
+        }
+    }
+
+    // 2) Soft round luminous dandelion clock: cohesive feathery sphere of interlocking silk tufts
+    // (softly veiling the dark receptacle core behind front gossamer silk — NOT flat pinwheels on black!).
+    vec2 hp = (q - headC) / headR;
+    float hr = length(hp);
+    if (hr < 1.32) {
+        float hAng = atan(hp.y, hp.x);
+        vec2 toSun = normalize(sunPos - headC);
+        float sunSide = smoothstep(-0.55, 0.85, dot(hp / max(hr, 0.001), toSun));
+
+        // Gentle irregular scalloped thinning ONLY at the outer windward edge where 3-4 seeds just lifted off (NO Pac-Man pie wedge!).
+        float notchAng = windDir > 0.0 ? -0.46 : -2.68;
+        float dNotch = abs(atan(sin(hAng - notchAng), cos(hAng - notchAng)));
+        float scallop = 0.24 + 0.14 * fbv(vec2(hAng * 3.5 + 2.1, hr * 4.0));
+        float missingGap = smoothstep(scallop + 0.22, scallop - 0.10, dNotch) * smoothstep(0.50, 0.78, hr);
+
+        // Softly shaded dark knobby receptacle core & delicate slender curved bracts (drawn first, veiled by front fluff).
+        float coreR = 0.175 + 0.008 * sin(hAng * 21.0) * sin(hAng * 8.0);
+        float inCore = smoothstep(coreR + 3.0 * u / headR, coreR - 3.0 * u / headR, hr);
+        float bractMask = 0.0;
+        if (hp.y > 0.12 && hp.y < 0.38 && abs(hp.x) < 0.19) {
+            for (int b = 0; b < 5; b++) {
+                float fb = float(b) - 2.0;
+                float bx = fb * 0.030 + 0.038 * fb * pow2(max(hp.y - 0.14, 0.0) * 2.9);
+                float bw = 0.013 * smoothstep(0.37, 0.13, hp.y);
+                bractMask = max(bractMask, smoothstep(bw + 1.8 * u / headR, bw * 0.2, abs(hp.x - bx)) * step(0.13, hp.y) * step(hp.y, 0.36));
+            }
+        }
+        float coreAndBract = max(inCore, bractMask * 0.78);
+        if (coreAndBract > 0.001) {
+            float dots = smoothstep(0.45, 0.85, sin(hp.x * 84.0) * sin(hp.y * 84.0));
+            float coreDepth = sqrt(max(1.0 - pow2(hr / max(coreR, 0.01)), 0.0));
+            float coreDark = 0.06 + 0.14 * coreDepth + 0.12 * dots * inCore;
+            float coreLight = 0.48 + 0.22 * (1.0 - coreDepth) - 0.10 * dots * inCore;
+            sg = mix(sg, mix(coreDark, coreLight, lightPage), coreAndBract * 0.86);
+            sa = mix(sa, mix(0.22, 0.30, lightPage), coreAndBract * 0.86);
+            sk = mix(sk, mix(0.68, 0.42, lightPage), coreAndBract * 0.86);
+            sh = mix(sh, mix(0.0, 0.24, lightPage), coreAndBract * 0.86);
+        }
+
+        // Dense fine radial stems radiating outward from core (intact nearly all around, gently thinned only at the windward edge).
+        float stemSpokes = 0.0;
+        if (hr > 0.15 && hr < 0.84) {
+            float sp1 = fract(hAng * (58.0 / 6.283185));
+            float dist1 = min(sp1, 1.0 - sp1) * hr * (6.283185 / 58.0);
+            float sw = max(u / headR * 0.90, 0.0034);
+            float s1 = exp(-pow2(dist1 / sw)) * smoothstep(0.16, 0.23, hr) * smoothstep(0.82, 0.60, hr);
+            float sp2 = fract((hAng + 0.052) * (39.0 / 6.283185));
+            float dist2 = min(sp2, 1.0 - sp2) * hr * (6.283185 / 39.0);
+            float s2 = exp(-pow2(dist2 / (sw * 1.15))) * smoothstep(0.17, 0.25, hr) * smoothstep(0.72, 0.44, hr) * 0.55;
+            stemSpokes = clamp(max(s1, s2), 0.0, 1.0) * (1.0 - 0.62 * missingGap) * (0.42 + 0.58 * smoothstep(0.18, 0.68, hr));
+        }
+
+        // Soft spherical backlit gossamer volume (organic wispy cloud edge — NO mechanical radial eyelash comb!).
+        float wispAng = fbv(vec2(cos(hAng) * 4.2 + 4.1, sin(hAng) * 4.2 + 7.3));
+        float fineFuzz = fbv(hp * 11.0 + vec2(2.3, 5.7));
+        float outerR = 0.96 + 0.07 * (wispAng - 0.5) + 0.05 * (fineFuzz - 0.5);
+        float shellCloud = (smoothstep(outerR + 0.12, outerR - 0.24, hr) * (0.24 + 0.30 * smoothstep(0.22, 0.80, hr))
+                          + exp(-pow2((hr - (outerR - 0.07)) / 0.15)) * (0.28 + 0.24 * sunSide) * (0.65 + 0.35 * fineFuzz))
+                          * (1.0 - 0.68 * missingGap);
+
+        // 64 densely overlapping soft pappus tufts across the 3D sphere (feathery crowns naturally form the round silhouette!).
+        float tuftGlow = 0.0, tuftFine = 0.0;
+        if (hr < 1.24) {
+            for (int i = 0; i < 64; i++) {
+                float fi = float(i);
+                float z3 = 1.0 - 2.0 * (fi + 0.5) / 64.0;
+                float rxy = sqrt(max(1.0 - z3 * z3, 0.0));
+                float phi = fi * 2.399963 + 0.35;
+                float radShell = mix(0.76, 0.86, h3(vec2(fi, 8.3)));
+                vec2 tc = vec2(rxy * cos(phi), rxy * sin(phi)) * radShell;
+                float tAng = atan(tc.y, tc.x);
+                float tNotch = abs(atan(sin(tAng - notchAng), cos(tAng - notchAng)));
+                // Omit only 4-5 tufts right on the windward outer edge where seeds just detached!
+                if (tNotch < 0.32 && length(tc) > 0.56 && h3(vec2(fi, 11.1)) > 0.22) continue;
+
+                vec2 dt = hp - tc;
+                float dl = length(dt);
+                float isEdge = smoothstep(0.45, 0.85, length(tc));
+                float tRad = (0.19 + 0.045 * h3(vec2(fi, 4.1))) * mix(0.92, 1.14, isEdge);
+                if (dl > tRad * 1.28) continue;
+
+                float ta = atan(dt.y, dt.x) + fi * 1.9;
+                float nH = 16.0 + 4.0 * floor(h3(vec2(fi, 2.7)) * 2.0);
+                float sec = fract(ta * (nH / 6.283185));
+                float rayDist = min(sec, 1.0 - sec) * dl * (6.283185 / nH);
+                float rw = max(u / headR * 1.05, 0.0048);
+                // Delicate gossamer filaments tapering cleanly into soft feathery tips (never harsh stars!).
+                float fine = exp(-pow2(rayDist / rw)) * smoothstep(tRad * 1.16, tRad * 0.22, dl) * smoothstep(0.012, 0.055, dl);
+                float puff = exp(-dl * dl / (tRad * tRad * 0.42)) * 0.26;
+                float pin = exp(-dl * dl / (0.012 * 0.012)) * 0.46;
+                float frontW = mix(0.32, 1.0, smoothstep(-0.80, 0.72, z3));
+                float outerBoost = 0.58 + 0.42 * isEdge;
+                tuftGlow = clamp(tuftGlow + (fine * 0.36 + puff + pin * 0.28) * frontW * outerBoost, 0.0, 1.24);
+                tuftFine = max(tuftFine, (fine * 0.76 + pin * 0.56) * frontW * outerBoost);
+            }
+        }
+
+        float pappusCov = clamp(shellCloud * 0.58 + stemSpokes * 0.54 + tuftGlow * 0.68, 0.0, 0.97);
+        if (pappusCov > 0.001) {
+            float litSide = 0.76 + 0.24 * sunSide;
+            float papDark = clamp((0.54 + 0.36 * tuftFine + 0.26 * shellCloud) * litSide, 0.30, 0.97);
+            float papLight = clamp(0.28 + 0.48 * tuftFine + 0.18 * stemSpokes + 0.14 * shellCloud, 0.10, 0.86);
+            sg = mix(sg, mix(papDark, papLight, lightPage), pappusCov);
+            sa = mix(sa, mix(0.14 + 0.30 * sunSide * kp[4], 0.24 + 0.14 * tuftFine, lightPage), pappusCov);
+            sh = mix(sh, mix(clamp(0.48 * tuftFine + 0.40 * shellCloud * sunSide, 0.0, 0.88), clamp(0.28 * tuftFine, 0.0, 0.48), lightPage), pappusCov);
+            sk *= 1.0 - pappusCov * 0.92;
+        }
+    }
+
+    // 3) Four crisp hero seeds actively detaching along a graceful rising arc out of the windward edge!
+    for (int d = 0; d < 4; d++) {
+        float fd = float(d);
+        float cyc = fract(0.017 * T * (0.65 + 0.35 * windMag) + fd * 0.25 + 0.08);
+        float fadeIn = smoothstep(0.0, 0.09, cyc) * smoothstep(1.0, 0.82, cyc);
+        float distOut = 0.84 + 2.05 * pow(cyc, 0.88);
+        float baseAng = (windDir > 0.0 ? -0.48 : -2.66) + (fd - 1.5) * 0.20 + 0.08 * sin(fd * 2.7);
+        vec2 liftDir = vec2(cos(baseAng), sin(baseAng));
+        vec2 scPos = headC + liftDir * (headR * distOut)
+                   + vec2(windDir * 0.18 * cyc * cyc, -0.075 * cyc + 0.022 * sin(T * 0.9 + fd * 2.3)) * (0.45 + 0.55 * windMag);
+        float sz = headR * (0.37 + 0.05 * sin(fd * 3.1));
+        float tiltAng = mix(baseAng + 1.5708, windDir * (0.30 + 0.18 * sin(T * 0.65 + fd * 2.1)), smoothstep(0.0, 0.48, cyc));
+        vec2 lp = rot(-tiltAng) * (q - scPos) / sz;
+        vec3 sd = drawDandSeed(lp, 10.0 + fd * 7.3, 0.28 + 0.22 * fract(fd * 0.37 + 0.2), u / sz, 0.0);
+        float mask = max(sd.x, sd.z) * fadeIn;
+        if (mask > 0.001) {
+            float seedDarkG = mix(0.86 * sd.x, 0.18 + 0.36 * sd.y, sd.z);
+            float seedLightG = mix(0.76 * sd.x, 0.94, sd.z);
+            sg = mix(sg, mix(seedDarkG, seedLightG, lightPage), mask);
+            sa = mix(sa, mix(0.14 + 0.32 * sunGlow + 0.34 * sd.z, 0.28, lightPage), mask);
+            sh = mix(sh, mix(0.72 * sd.x * (1.0 - sd.z) + 0.34 * sd.y, 0.54 * sd.x + 0.80 * sd.z, lightPage), mask);
+            sk = mix(sk, mix(0.72 * sd.z, 0.66 * sd.z, lightPage), mask);
+            sl = max(sl, 0.28 * sd.z * fadeIn * mix(1.0, 0.35, lightPage));
+        }
+    }
+
+    // 4) Curated organic drifting seeds well-balanced across the whole page (including right sunlit half).
+    int nSeeds = int(clamp(floor(2.0 + kp[0] * 8.0), 2.0, 7.0));
+    for (int i = 0; i < 7; i++) {
+        if (i >= nSeeds) break;
+        float fi = float(i);
+        float h1 = h3(vec2(fi, 2.7)), h2 = h3(vec2(fi, 7.3)), h3v = h3(vec2(fi, 13.9));
+        float depth = fi < 1.5 ? 0.24 : (fi < 5.5 ? mix(0.56, 0.80, h1) : 1.0);
+        float spd = mix(0.013, 0.036, depth) * (0.35 + 0.65 * windMag);
+        float spanX = wd + 0.46;
+        float pxPos = fract(fi * 0.3713 + 0.34 + 0.14 * h1 + windDir * T * spd / spanX) * spanX - 0.23;
+        float pyBase = mix(0.16, 0.82, fract(fi * 0.6180 + 0.19 * h2));
+        float pyPos = fract(pyBase - T * (0.004 + 0.005 * h3v) + 0.042 * sin(T * (0.42 + 0.25 * h1) + fi * 4.1)) * 1.12 - 0.06;
+        vec2 scPos = vec2(pxPos, pyPos);
+
+        if (length(scPos - headC) < headR * 1.12 && depth < 0.90) continue;
+
+        float sz = mix(0.064, 0.172, depth) * clamp(kp[1], 0.55, 1.55) * (0.84 + 0.32 * h3v);
+        // Wide organic tilt variation: some nearly upright, some banking 40 deg on a gentle gust!
+        float baseTilt = (h2 - 0.35) * 0.85 * windDir;
+        float swing = baseTilt + 0.24 * sin(T * (0.45 + 0.35 * h1) + fi * 5.3);
+        vec2 lp = rot(-swing) * (q - scPos) / sz;
+        float dofBlur = depth > 0.88 ? (0.024 * kp[5]) : (depth < 0.30 ? 0.006 * kp[5] : 0.0);
+        float pitch = mix(0.18, 0.56, h3v) + 0.10 * sin(T * 0.35 + fi * 2.4);
+
+        vec3 sd = drawDandSeed(lp, 50.0 + fi * 11.3, pitch, u / sz, dofBlur);
+        float depthAlpha = mix(0.54, 1.0, depth);
+        float mask = max(sd.x, sd.z) * depthAlpha;
+        if (mask > 0.001) {
+            float localSun = exp(-length(scPos - sunPos) * 1.4) * kp[4];
+            float seedDarkG = mix((0.78 + 0.18 * localSun) * sd.x, 0.16 + 0.38 * sd.y, sd.z);
+            float seedLightG = mix(0.75 * sd.x, 0.94, sd.z);
+            sg = mix(sg, mix(seedDarkG, seedLightG, lightPage), mask);
+            sa = mix(sa, mix(0.12 + 0.34 * localSun + 0.30 * sd.z, 0.28, lightPage), mask);
+            sh = mix(sh, mix((0.68 + 0.18 * localSun) * sd.x * (1.0 - sd.z) + 0.34 * sd.y, 0.54 * sd.x + 0.80 * sd.z, lightPage), mask);
+            sk = mix(sk, mix(0.74 * sd.z, 0.68 * sd.z, lightPage), mask);
+            sl = max(sl, 0.26 * sd.z * depthAlpha * mix(1.0, 0.35, lightPage));
+        }
+    }
+
+    g = clamp(sg, 0.0, 0.97);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    hot = clamp(sh, 0.0, 0.90);
+    ink = clamp(sk, 0.0, 0.92);
+    lamp = clamp(sl, 0.0, 0.50);
+    wh = 0.94;
 }
 `;

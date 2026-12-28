@@ -1,27 +1,6 @@
 /* Larger scenes, each drawn from a few simple parts. The time t is never
  * folded back: a fold makes the whole picture jump. */
 
-/* Pine trees as dark shapes. */
-import { SPRUCE } from "./solid";
-
-const PINES = `
-// One pine of size 1. d.y goes from the tip (0) down to the ground (1).
-float pine(vec2 d, float b) {
-    float w = (0.02 + 0.25 * d.y) * (0.60 + 0.40 * fract(d.y * 6.0 + 0.15));
-    float leaf = smoothstep(b, -b, abs(d.x) - w) * step(0.0, d.y) * smoothstep(0.95 + b, 0.95 - b, d.y);
-    return max(leaf, smoothstep(b, -b, abs(d.x) - 0.022) * step(0.5, d.y) * step(d.y, 1.06));
-}
-// A row of pines on the line ground. n: trees per unit, h: their height.
-float pines(vec2 q, float ground, float n, float h, float sd, float u) {
-    float o = 0.0, x = q.x * n, c = floor(x);
-    for (int i = -1; i <= 1; i++) {
-        float id = c + float(i), hh = h * (0.50 + 0.50 * h3(vec2(id, sd)));
-        o = max(o, pine(vec2((x - id - 0.15 - 0.7 * h3(vec2(id, sd + 4.0))) / n, q.y - ground + hh) / hh, u / hh));
-    }
-    return o;
-}
-`;
-
 /* A leaf, a fin or a petal: a lens from p, len long and wid wide. */
 const LENS = `
 float lens(vec2 d, vec2 p, float turn, float len, float wid, float b) {
@@ -310,95 +289,582 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* The distance to the edge between two cells: the method of Inigo Quilez
- * (article "voronoi edges"), written again here. */
+/* Drift ice: aerial Arctic sea-ice pack — flat pale tabular plates fracturing across
+ * narrow dark leads into multi-scale puzzle-fitting floes, calved angular fragments,
+ * and fine pale brash-ice chips collecting in the channels. */
 const DRIFTICE = `
-vec2 floe(vec2 id) { return 0.5 + 0.36 * vec2(sin(0.05 * t + 6.283 * h3(id)), cos(0.042 * t + 6.283 * h3(id + 7.7))); }
-void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    vec2 q = rp / ref.y * kp[0] + vec2(0.030, 0.012) * t;
-    float u = kp[0] / ref.y;
-    q += 0.085 * (vec2(fbv(q * 2.6), fbv(q * 2.6 + 9.1)) - 0.5) + 0.018 * (vec2(vn(q * 11.0), vn(q * 11.0 + 5.3)) - 0.5);
+float sminIce(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+// Exact seamless 4x4 shifted-window Voronoi (zero seams for jitter <= 0.88, zero grid rows!).
+// Returns x: edge distance, y: cell hash, z: sun-facing outward normal dot; outputs cell center in cellCtr.
+vec3 iceVoro4(vec2 q, float jitter, float cornerK, float driftT, out vec2 cellCtr) {
+    vec2 n = floor(q), f = fract(q);
+    vec2 lo = step(0.5, f) - 2.0;
+    vec2 mg = vec2(0.0), mr = vec2(0.0), mo = vec2(0.0);
+    float md = 9.0;
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+        vec2 k = lo + vec2(float(i), float(j)), cid = n + k;
+        vec2 o = 0.5 + jitter * (vec2(h3(cid + 1.3), h3(cid + 8.7)) - 0.5)
+               + 0.012 * vec2(sin(driftT + 6.283 * h3(cid + 4.1)), cos(driftT * 0.8 + 6.283 * h3(cid + 9.2)));
+        vec2 r = k + o - f;
+        float d = dot(r, r);
+        if (d < md) { md = d; mr = r; mg = k; mo = o; }
+    }
+    float e = 9.0, litE = 0.0;
+    vec2 sunDir = normalize(vec2(-0.74, -0.67));   // Low Arctic sun from upper-left.
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+        vec2 k = lo + vec2(float(i), float(j)), cid = n + k;
+        vec2 o = 0.5 + jitter * (vec2(h3(cid + 1.3), h3(cid + 8.7)) - 0.5)
+               + 0.012 * vec2(sin(driftT + 6.283 * h3(cid + 4.1)), cos(driftT * 0.8 + 6.283 * h3(cid + 9.2)));
+        vec2 r = k + o - f;
+        if (dot(mr - r, mr - r) > 1e-5) {
+            vec2 nrm = normalize(r - mr);
+            float ed = dot(0.5 * (mr + r), nrm);
+            if (ed < e) litE = dot(nrm, sunDir);
+            e = sminIce(e, ed, cornerK);
+        }
+    }
+    cellCtr = n + mg + mo;
+    return vec3(e, h3(n + mg + 3.1), litE);
+}
+// Fast seamless 1-ring Voronoi (jitter <= 0.54 guarantees exact continuity) for small fragments & brash chips.
+vec3 iceVoro1(vec2 q, float jitter, float cornerK, float driftT) {
     vec2 n = floor(q), f = fract(q), mg = vec2(0.0), mr = vec2(0.0);
     float md = 9.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-        vec2 k = vec2(float(i), float(j)), r = k + floe(n + k) - f;
+        vec2 k = vec2(float(i), float(j)), cid = n + k;
+        vec2 o = 0.5 + jitter * (vec2(h3(cid + 2.1), h3(cid + 7.9)) - 0.5)
+               + 0.010 * vec2(sin(driftT + 6.283 * h3(cid + 5.3)), cos(driftT * 0.7 + 6.283 * h3(cid + 11.1)));
+        vec2 r = k + o - f;
         float d = dot(r, r);
         if (d < md) { md = d; mr = r; mg = k; }
     }
-    float e = 9.0;
-    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
-        vec2 k = mg + vec2(float(i), float(j)), r = k + floe(n + k) - f;
-        if (dot(mr - r, mr - r) > 1e-5) e = min(e, dot(0.5 * (mr + r), normalize(r - mr)));
+    float e = 9.0, litE = 0.0;
+    vec2 sunDir = normalize(vec2(-0.74, -0.67));
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 k = mg + vec2(float(i), float(j)), cid = n + k;
+        vec2 o = 0.5 + jitter * (vec2(h3(cid + 2.1), h3(cid + 7.9)) - 0.5)
+               + 0.010 * vec2(sin(driftT + 6.283 * h3(cid + 5.3)), cos(driftT * 0.7 + 6.283 * h3(cid + 11.1)));
+        vec2 r = k + o - f;
+        if (dot(mr - r, mr - r) > 1e-5) {
+            vec2 nrm = normalize(r - mr);
+            float ed = dot(0.5 * (mr + r), nrm);
+            if (ed < e) litE = dot(nrm, sunDir);
+            e = sminIce(e, ed, cornerK);
+        }
     }
-    vec2 id = n + mg;
-    float h = h3(id + 3.1), gap = kp[1] * (0.03 + 0.24 * h * h);
-    float d = e - gap, ice = smoothstep(-1.2 * u, 1.2 * u, d);
-    // Water: dark, with ice below the surface close to each floe.
-    float under = exp(min(d, 0.0) * 26.0) * kp[2];
-    float swell = fbv(q * 3.0 + vec2(0.05, -0.03) * t);
-    g = 0.03 + 0.05 * swell + 0.38 * under; a = 0.55 + 0.45 * under; ink = 0.62 * (1.0 - under);
-    // Snow on the ice: soft light on small waves, an edge that catches the light, and a few cracks.
-    vec2 sn = q * vec2(2.1, 3.4) + 11.0 * h; float s0 = 0.75 * vn(sn) + 0.25 * vn(sn * 2.7), s1 = 0.75 * vn(sn + vec2(0.16, 0.13)) + 0.25 * vn((sn + vec2(0.16, 0.13)) * 2.7);
-    float tone = 0.36 + 0.22 * h + kp[3] * (0.26 * (s0 - s1) + 0.14 * (s0 - 0.5));
-    float crack = (1.0 - smoothstep(0.004, 0.004 + 2.5 * u, abs(fbv(q * 1.9 + 31.0 * h) - 0.5))) * step(0.45, h);
-    tone += 0.16 * smoothstep(0.035, 0.0, d) - 0.12 * crack;
-    g = mix(g, tone, ice); a = mix(a, 0.30 + 0.35 * crack + 0.20 * smoothstep(0.06, 0.0, d), ice); ink *= 1.0 - ice;
-    hot = 0.10 * ice * smoothstep(0.40, 0.75, tone);
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+    return vec3(e, h3(n + mg + 4.7), litE);
+}
+// Winding natural Arctic open-water lead field in drifting world space.
+float leadMask(vec2 p) {
+    float n1 = fbv(p * 0.56 + vec2(2.35, 1.15));
+    float ridge = abs(n1 - 0.50) * 2.0;
+    return 1.0 - smoothstep(0.06, 0.34, ridge);
+}
+void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
+    float u = 1.0 / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    // Glacial slow polar pack drift.
+    vec2 q0 = rp / max(ref.y, 1.0) + vec2(0.0012, 0.00045) * t;
+    float sc = max(kp[0], 1.5);
+    float gapK = clamp(kp[1], 0.08, 2.5);
+    float shelfK = kp[2];
+    float snowK = kp[3];
+
+    // Continuous shared warp: opposing coastlines interlock 100% across channels while keeping crisp brittle facets.
+    vec2 w1 = vec2(fbv(q0 * 1.45 + 1.3), fbv(q0 * 1.45 + 8.7)) - 0.5;
+    vec2 w2 = vec2(vn(q0 * 5.6 + 3.1), vn(q0 * 5.6 + 11.4)) - 0.5;
+    vec2 w3 = vec2(vn(q0 * 19.0), vn(q0 * 19.0 + 7.2)) - 0.5;
+    vec2 qw = q0 + 0.105 * w1 + 0.022 * w2 + 0.0055 * w3;
+    // Tiny brittle fracture micro-roughness along broken plate cliffs.
+    float jag = 0.0018 * (vn(q0 * 38.0 + 2.4) - 0.5);
+
+    // Rotated lattice matrices destroy any grid/waffle alignment.
+    mat2 R1 = mat2(0.8660, 0.5000, -0.5000, 0.8660);
+    mat2 R2 = mat2(0.5403, -0.8415, 0.8415, 0.5403);
+    mat2 R3 = mat2(-0.4161, 0.9093, -0.9093, -0.4161);
+    mat2 R4 = mat2(0.2837, -0.9589, 0.9589, 0.2837);
+
+    // 1) Tier 1: Giant tabular sea-ice pack sheets (4x4 exact Voronoi, irregular natural polygons).
+    float s1 = sc * 0.30;
+    vec2 c1Raw;
+    vec3 v1 = iceVoro4(R1 * qw * s1 + vec2(1.7, 3.2), 0.78, 0.024, 0.0025 * t, c1Raw);
+    vec2 c1World = ((c1Raw - vec2(1.7, 3.2)) / s1) * R1;
+    float lead1 = leadMask(c1World);
+    float gapVar1 = 0.0036 + 0.0050 * vn(qw * 1.8 + 4.1) + 0.0072 * leadMask(qw);
+    float gap1 = gapVar1 * gapK;
+    float d1 = v1.x / s1 - gap1 + jag;
+
+    // 2) Tier 2 & 3: Evaluated ONLY inside fractured Tier 1 sheets & open leads.
+    bool keepGiant = (lead1 < 0.36 && v1.y < 0.44);
+    float dPlate = d1;
+    float sunEdge = v1.z;
+    float plateHash = v1.y;
+    float dissolved = 0.0;
+
+    if (!keepGiant) {
+        float s2 = sc * 0.82;
+        vec2 c2Raw;
+        vec3 v2 = iceVoro4(R2 * qw * s2 + vec2(6.4, 2.9), 0.76, 0.026, 0.004 * t, c2Raw);
+        vec2 c2World = ((c2Raw - vec2(6.4, 2.9)) / s2) * R2;
+        float lead2 = leadMask(c2World);
+        float gapVar2 = 0.0024 + 0.0034 * vn(qw * 3.6 + 8.2) + 0.0052 * leadMask(qw);
+        float gap2 = gapVar2 * gapK;
+
+        bool inOpenLead = (lead1 > 0.54 || (lead2 > 0.60 && v1.y > 0.44));
+        bool t2Dissolve = inOpenLead && (v2.y < 0.66);
+        bool t2ToSmall = t2Dissolve && (v2.y > 0.30);
+
+        if (t2Dissolve) {
+            dPlate = -0.35;
+            dissolved = 1.0;
+            // 3) Tier 3: Small angular calved floes breaking off into the open lead!
+            if (t2ToSmall && d1 > -0.025) {
+                float s3 = sc * 2.15;
+                vec3 v3 = iceVoro1(R3 * qw * s3 + vec2(11.2, 5.7), 0.54, 0.024, 0.005 * t);
+                float gap3 = (0.0028 + 0.0030 * vn(qw * 7.2 + 1.5)) * gapK;
+                if (v3.y > 0.50) {
+                    float d3 = v3.x / s3 - gap3 + jag * 0.7;
+                    float env3 = min(d1, v2.x / s2 - gap2 * 0.9);
+                    float d3Clip = min(d3, env3);
+                    if (d3Clip > -0.03) {
+                        dPlate = d3Clip;
+                        sunEdge = (d3 < env3) ? v3.z : v1.z;
+                        plateHash = v3.y;
+                        dissolved = 0.0;
+                    }
+                }
+            }
+        } else {
+            float d2 = v2.x / s2 - gap2 + jag;
+            dPlate = min(d1, d2);
+            sunEdge = (d2 < d1) ? v2.z : v1.z;
+            plateHash = fract(v1.y * 0.45 + v2.y * 0.73);
+        }
+    }
+
+    // 4) Tier 4: Pale angular brash-ice chips & crumbs gathering along narrow channels & slender wind-herded drift ribbons,
+    // leaving calm clean pockets of dark open polar water between ribbons!
+    float crumbMask = 0.0, crumbTone = 0.66, crumbEdgeLit = 0.0, brashDust = 0.0;
+    if (dPlate < 0.002) {
+        // Strong accumulation strictly right along narrow channel walls & broken plate coastlines.
+        float narrowChan = smoothstep(-0.024, -0.001, dPlate) * (1.0 - dissolved);
+        float coastHug = max(narrowChan, smoothstep(-0.042, 0.003, d1) * dissolved * 0.78);
+        // Distinct slender curved wind-drifted brash ribbons with wide calm open-water gaps between them.
+        float streamN = fbv(q0 * 2.6 + vec2(0.0015 * t, 4.3) + 0.32 * w1);
+        float brashStream = smoothstep(0.60, 0.80, streamN) * smoothstep(-0.18, -0.003, d1);
+        float packDensity = clamp(0.76 * coastHug + 0.62 * brashStream, 0.0, 0.90);
+
+        if (packDensity > 0.04) {
+            vec2 cw = q0 + 0.060 * w1 + 0.022 * w2 + 0.006 * w3;
+            float s4 = sc * 4.4;
+            vec3 v4 = iceVoro1(R4 * cw * s4 + vec2(3.7, 9.4), 0.54, 0.018, 0.005 * t);
+            float h4b = fract(v4.y * 13.73);
+            float chipShrink = (0.0085 + 0.016 * h4b * h4b) / (0.72 + 0.28 * gapK);
+            float dChip = v4.x / s4 - chipShrink + jag * 0.5;
+            float hasChip = step(1.0 - packDensity * 0.64, v4.y);
+            float chipMask = smoothstep(-1.0 * u, 1.0 * u, dChip) * hasChip * smoothstep(0.001, -0.002, dPlate);
+
+            // Fine broken crumbs tucked into narrow puzzle cracks & along the brash ribbon cores.
+            float s5 = sc * 9.8;
+            vec3 v5 = iceVoro1(R1 * (cw + 0.010 * w2) * s5 + vec2(8.1, 2.3), 0.54, 0.022, 0.007 * t);
+            float h5b = fract(v5.y * 17.31);
+            float dCrum = v5.x / s5 - (0.0044 + 0.0060 * h5b);
+            float crumProb = clamp(0.74 * coastHug + 0.54 * brashStream, 0.0, 0.86);
+            float crumMask = smoothstep(-0.9 * u, 0.9 * u, dCrum) * step(1.0 - crumProb * 0.66, v5.y) * smoothstep(0.001, -0.0015, dPlate);
+
+            crumbMask = clamp(max(chipMask, crumMask * 0.90), 0.0, 1.0);
+            crumbTone = chipMask > crumMask ? (0.64 + 0.12 * h4b) : (0.68 + 0.12 * h5b);
+            crumbEdgeLit = chipMask > crumMask ? smoothstep(1.8 * u, 0.0, max(dChip, 0.0)) * smoothstep(-0.2, 0.7, v4.z) : 0.0;
+            brashDust = smoothstep(0.58, 0.84, vn(cw * sc * 18.0 + 3.4)) * brashStream * 0.22 * (1.0 - crumbMask);
+        }
+    }
+
+    float isPlate = smoothstep(-1.0 * u, 1.0 * u, dPlate);
+    float isIce = clamp(max(isPlate, crumbMask), 0.0, 1.0);
+    float floeHash = isPlate > 0.5 ? plateHash : crumbTone;
+
+    // --- DEEP DARK POLAR SEA (unmistakably darker than ALL ice on BOTH dark and light pages!) ---
+    float swell = 0.62 * vn(q0 * 16.0 + vec2(0.018, -0.008) * t) + 0.38 * vn(q0 * 36.0 - vec2(0.012, 0.014) * t);
+    float realEdge = (1.0 - dissolved) * (1.0 - isIce);
+    float shelf = exp(min(dPlate, 0.0) * 260.0) * (0.58 + 0.42 * vn(q0 * 30.0 + 4.1)) * shelfK * realEdge;
+    float waterShadow = exp(min(dPlate, 0.0) * 190.0) * smoothstep(-0.12, -0.82, sunEdge) * realEdge;
+
+    float wDarkG = 0.016 + 0.020 * swell + 0.18 * shelf + 0.08 * brashDust - 0.010 * waterShadow;
+    float wLightG = 0.96 - 0.05 * swell - 0.14 * shelf - 0.14 * brashDust + 0.04 * waterShadow;
+    float sg = mix(max(wDarkG, 0.010), clamp(wLightG, 0.68, 0.98), lightPage);
+    float sa = mix(0.28 + 0.44 * shelf + 0.18 * brashDust, 0.48 + 0.18 * shelf, lightPage);
+    float sk = mix(clamp(0.92 * (1.0 - 0.78 * shelf - 0.35 * brashDust) + 0.06 * waterShadow, 0.0, 0.95), 0.70 * (1.0 - 0.45 * shelf), lightPage);
+    float sh = mix(0.0, clamp(0.84 * (1.0 - 0.48 * shelf - 0.42 * brashDust) + 0.10 * waterShadow, 0.38, 0.94), lightPage);
+
+    // --- FLAT PALE TABULAR SEA ICE (crisp matte flat snow-ice slabs, thin bright broken rim, ZERO pebble shoulder!) ---
+    if (isIce > 0.001) {
+        vec2 snBroad = R1 * q0 * vec2(4.2, 9.5) + floeHash * 17.0;
+        vec2 snFine = R2 * q0 * vec2(22.0, 38.0) + floeHash * 31.0;
+        float drift0 = fbv(snBroad) - 0.5;
+        float drift1 = fbv(snBroad + vec2(0.09, 0.06)) - 0.5;
+        float grainN = (vn(snFine) - 0.5) * 0.65 + (vn(snFine * 2.1 + 5.3) - 0.5) * 0.35;
+        float snowTex = ((drift0 - drift1) * 0.11 + drift0 * 0.055 + grainN * 0.048) * snowK;
+
+        float baseTone = isPlate > 0.5 ? (0.68 + 0.09 * floeHash) : (0.62 + 0.12 * floeHash);
+        float rimZone = smoothstep(2.0 * u + 0.0006, 0.0, max(dPlate, 0.0)) * isPlate;
+        float litRim = rimZone * (0.18 + 0.82 * smoothstep(-0.22, 0.72, sunEdge)) + crumbEdgeLit * 0.45;
+        float leeEdge = rimZone * smoothstep(-0.18, -0.82, sunEdge);
+
+        float iceDarkG = clamp(baseTone + snowTex + 0.24 * litRim - 0.05 * leeEdge, 0.48, 0.96);
+        float iceLightG = clamp(0.20 - 0.07 * floeHash - snowTex * 0.55 - 0.16 * litRim + 0.24 * leeEdge, 0.015, 0.40);
+
+        sg = mix(sg, mix(iceDarkG, iceLightG, lightPage), isIce);
+        sa = mix(sa, mix(0.09 + 0.05 * (1.0 - floeHash), 0.22 + 0.08 * (1.0 - floeHash), lightPage), isIce);
+        sh = mix(sh, mix(clamp(0.18 + 0.12 * smoothstep(0.66, 0.84, iceDarkG) + 0.54 * litRim, 0.0, 0.82), 0.14 * leeEdge, lightPage), isIce);
+        sk *= 1.0 - isIce;
+    }
+
+    g = clamp(sg, 0.0, 0.98);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    c2 = clamp(shelf * 0.68 + brashDust * 0.38, 0.0, 0.78);
+    hot = clamp(sh, 0.0, 0.94);
+    ink = clamp(sk, 0.0, 0.95);
+    wh = 0.94;
+    g *= mix(0.58, 1.0, lightPage);   // Quiet ice on a dark page.
 }
 `;
 
-const WATERFALL = PINES + SPRUCE + `
+const WATERFALL = `
+// Dense natural mountain woodland canopy perched along rocky cliff shoulders (organic multi-crown clusters, zero cone cutouts).
+float wfWoodland(vec2 q, float lipY, float sd, float maxH, float u) {
+    float c1 = fbv(vec2(q.x * 2.4 + sd, 1.7));
+    float c2 = vn(vec2(q.x * 7.8 + sd * 2.1, 4.3));
+    float c3 = vn(vec2(q.x * 22.0 + sd * 4.7, 7.9));
+    // Undulating organic wooded ridge (broad crowns + ragged conifer tufts + shrubby cliff rim).
+    float hBase = maxH * (0.28 + 0.56 * smoothstep(0.16, 0.84, c1) + 0.24 * c2);
+    float tuft = maxH * 0.24 * pow(c3, 1.6) * smoothstep(0.25, 0.75, c2);
+    float topY = lipY - hBase - tuft;
+    // Soft lacy foliage silhouette along the crown top (organic leaf clusters, never smooth curves or triangles).
+    float foliage = 0.55 * vn(vec2(q.x * 42.0 + sd, q.y * 46.0))
+                  + 0.45 * vn(vec2(q.x * 96.0 + sd * 3.1, q.y * 104.0));
+    float d = q.y - topY + 0.022 * (foliage - 0.50);
+    return clamp(smoothstep(-2.0 * u, 2.0 * u, d), 0.0, 1.0);
+}
+// Stepped blocky rock-ledge top edge y(x): produces genuine angular flat-topped granite/basalt shelves
+// with abrupt vertical step-downs (zero smooth hills, zero diagonal scratches!).
+float wfStepProfile(float x, float baseY, float amp, float freq, float seed) {
+    float u = x * freq + seed * 3.7;
+    float i = floor(u), f = fract(u);
+    float h0 = h3(vec2(i, seed)), h1 = h3(vec2(i + 1.0, seed));
+    // Crisp flat rock-block shelf with a steep fractured drop between adjacent blocks!
+    float stepEdge = smoothstep(0.74, 0.94, f);
+    float blockH = mix(h0, h1, stepEdge);
+    // Secondary chipped sub-blocks + tiny natural rock-grain tooth.
+    float u2 = x * freq * 2.3 + seed * 9.1;
+    float subH = mix(h3(vec2(floor(u2), seed + 5.0)), h3(vec2(floor(u2) + 1.0, seed + 5.0)), smoothstep(0.70, 0.92, fract(u2)));
+    float chip = 0.008 * (vn(vec2(x * 36.0 + seed, 2.1)) - 0.5);
+    return baseY - amp * (0.72 * blockH + 0.28 * subH) + chip;
+}
+// Shade a stepped blocky basalt buttress below its jagged top ledge dy = q.y - topY.
+// Returns vec3(rockLum, shelfSpec, shadowInk).
+vec3 wfButtressShade(vec2 q, float dy, float cx, float depthTone, float seed, float wetBoost) {
+    // Crisp geological columnar basalt joints with subtle natural wobble (NO S-curve jigsaw squiggles!).
+    float xWarp = 0.042 * (fbv(vec2(q.x * 3.2 + seed, q.y * 2.4)) - 0.5)
+                + 0.016 * (vn(vec2(q.x * 14.0, q.y * 18.0 + seed)) - 0.5);
+    float xJ = (q.x + xWarp) * (6.4 + 1.4 * sin(seed)) + seed * 4.3;
+    float colI = floor(xJ), colF = fract(xJ);
+    float colVal = h3(vec2(colI, seed + 2.1));
+    float colH2 = h3(vec2(colI, seed + 14.7));
+    // Fractured stepped block subdivisions inside each column (irregular heights & angular rock cleavage!).
+    float subY = (q.y + 0.014 * (vn(vec2(q.x * 11.0, q.y * 9.0)) - 0.5)) * (4.2 + 2.6 * colVal) + 3.7 * colH2;
+    float subI = floor(subY), subF = fract(subY);
+    float blkVal = h3(vec2(colI * 3.1 + subI * 7.3, seed + 5.9));
+    // Crisp jagged crevice lines (broken naturally so they read as weathered cliff joints, never painted stripes!).
+    float crackBreak = smoothstep(0.26, 0.76, vn(vec2(colI * 4.7, q.y * 7.5 + seed)));
+    float vCrevice = smoothstep(0.058, 0.0, min(colF, 1.0 - colF)) * (0.25 + 0.75 * crackBreak) * (0.45 + 0.55 * colVal);
+    float subShelf = smoothstep(0.14, 0.01, subF) * smoothstep(0.025, 0.085, dy) * (0.35 + 0.65 * blkVal) * 0.42;
+    float subCrack = smoothstep(0.91, 1.0, subF) * (0.40 + 0.60 * blkVal) * 0.44;
+    // Subtle angled rock facet per block + rich mineral granite/basalt micro-grain.
+    float faceStep = q.x < cx ? smoothstep(0.14, 0.60, colF) : smoothstep(0.86, 0.40, colF);
+    float stoneGrain = 0.50 * fbv(vec2(q.x * 26.0 + blkVal * 7.0, q.y * 22.0 + seed))
+                     + 0.32 * vn(vec2(q.x * 64.0 + seed, q.y * 54.0))
+                     + 0.18 * vn(vec2(q.x * 135.0, q.y * 115.0 + seed));
+    // Crisp bright horizontal top ledge catching overhead sky light & spray right along dy = 0!
+    float topLedge = exp(-max(dy, 0.0) / 0.015) * (0.52 + 0.48 * stoneGrain);
+    // Immediate shadowed overhang tuck right under the lip.
+    float lipShade = exp(-pow2((dy - 0.026) / 0.018)) * 0.40;
+    float gorgeLit = 0.44 + 0.56 * exp(-pow2((q.x - cx) / 0.82));
+    float occ = clamp(1.0 - 0.54 * vCrevice - 0.38 * subCrack - lipShade, 0.20, 1.0);
+    float wetDark = 1.0 - 0.28 * wetBoost;
+    float diffuse = (0.050 + 0.085 * blkVal + 0.085 * faceStep + 0.18 * (stoneGrain - 0.42)) * wetDark * occ * depthTone * gorgeLit;
+    float shelfHi = (topLedge * 0.94 + subShelf * 0.48) * (0.52 + 0.65 * wetBoost) * occ * gorgeLit;
+    float rLum = clamp(diffuse + 0.32 * shelfHi, 0.020, 0.62);
+    float spec = clamp(pow(shelfHi, 1.9) * (0.45 + 0.55 * wetBoost) * 0.62, 0.0, 0.70);
+    float sInk = clamp(0.80 * (1.0 - 1.25 * rLum) + 0.16 * vCrevice, 0.14, 0.90);
+    return vec3(rLum, spec, sInk);
+}
+// Continuous turbulent falling water stream mask & luminous whitewater foam threads.
+// No hard rectangular cutoffs — smoothly launches from a rocky lip & dissolves into splash mist below!
+vec2 wfWaterCurtain(vec2 q, float xCtr, float halfW, float yTop, float yBot, float seed, float speed) {
+    float dy = q.y - yTop;
+    if (dy < -0.025 || q.y > yBot + 0.045) return vec2(0.0);
+    float prog = clamp(dy / max(yBot - yTop, 0.05), 0.0, 1.0);
+    // Subtle natural width expansion & ragged wavy outer spray edges as water falls.
+    float wob = 0.014 * (fbv(vec2(q.y * 7.5 - 0.20 * t, seed)) - 0.5);
+    float wCur = halfW * (0.86 + 0.34 * prog) + wob;
+    float dx = abs(q.x - (xCtr + 0.008 * sin(prog * 3.14 + seed))) / max(wCur, 0.008);
+    if (dx > 1.35) return vec2(0.0);
+    float topLaunch = smoothstep(-0.008, 0.016, dy);
+    float botDissolve = smoothstep(yBot + 0.036, yBot - 0.018, q.y);
+    float edgeSoft = smoothstep(1.18, 0.52, dx);
+    // Accelerating gravitational flow threads (stretch vertically as fall speed grows!).
+    float flow = 3.1 * sqrt(max(dy, 0.0) + 0.016) - speed * t + seed * 3.1;
+    float fine = 0.56 * vn(vec2(q.x * 92.0 + seed * 4.0, flow * 2.6))
+               + 0.44 * vn(vec2(q.x * 42.0 + seed * 9.0, flow * 1.65));
+    float ribbons = 0.58 * vn(vec2(q.x * 20.0 + seed * 2.0, flow * 0.95))
+                  + 0.42 * vn(vec2(q.x * 10.5 + seed * 7.0, flow * 0.60));
+    // Frothy aerated crest right as water pours over the rocky lip + frothy impact apron at bottom.
+    float lipCrest = exp(-max(dy, 0.0) * 34.0) * topLaunch;
+    float impactFoam = exp(-pow2((q.y - yBot) / 0.030));
+    float density = smoothstep(0.16, 0.68, 0.44 * fine + 0.56 * ribbons + 0.32 * lipCrest + 0.22 * impactFoam - 0.24 * dx * dx);
+    float alpha = clamp(topLaunch * botDissolve * edgeSoft * density, 0.0, 1.0);
+    float bright = clamp(0.46 + 0.54 * fine * ribbons + 0.42 * lipCrest + 0.28 * impactFoam, 0.34, 0.98);
+    return vec2(alpha, bright);
+}
+// Angular faceted wet river stone with small crisp specular water-film glints (fast analytic facets, zero jellybeans!).
+vec4 wfStone(vec2 q, vec2 ctr, vec2 rad, float seed, float waterY, float cx, float u) {
+    vec2 d = (q - ctr) / max(rad, vec2(0.008));
+    if (dot(d, d) > 2.2) return vec4(0.0);
+    float ang = atan(d.y, d.x);
+    float poly = 0.14 * cos(ang * 3.0 + seed * 4.1) + 0.09 * sin(ang * 5.0 - seed * 2.7)
+               + 0.15 * (vn(q * 24.0 + seed * 9.0) - 0.5);
+    vec2 df = vec2(d.x, d.y < 0.0 ? d.y * 1.18 : d.y * 0.84);
+    float r = length(df) + poly;
+    float aa = u / max(min(rad.x, rad.y), 0.01);
+    float inS = smoothstep(1.0 + aa, 1.0 - aa, r);
+    float above = smoothstep(waterY + 0.006 + u, waterY - 0.004 - u, q.y + 0.003 * sin(q.x * 46.0 + t * 0.9));
+    float m = inS * above;
+    if (m <= 0.001) return vec4(0.0);
+    // Faceted rough wet-slate surface normal (crisp broken rock facets, zero liquid-mercury blobs!).
+    float g0 = 0.62 * vn(q * 52.0 + seed * 5.0) + 0.38 * vn(q * 112.0 + seed * 11.0);
+    float gx = 0.62 * vn((q + vec2(0.004, 0.0)) * 52.0 + seed * 5.0) + 0.38 * vn((q + vec2(0.004, 0.0)) * 112.0 + seed * 11.0);
+    float gy = 0.62 * vn((q + vec2(0.0, 0.004)) * 52.0 + seed * 5.0) + 0.38 * vn((q + vec2(0.0, 0.004)) * 112.0 + seed * 11.0);
+    vec3 nrm = normalize(vec3(d.x * 0.70 + (g0 - gx) * 4.4, d.y * 0.85 - 0.36 + (g0 - gy) * 4.4, sqrt(max(1.0 - clamp(dot(d, d) * 0.68, 0.0, 0.90), 0.12))));
+    vec3 lDir = normalize(vec3(clamp((cx - ctr.x) * 1.1, -0.60, 0.60), -0.80, 0.52));
+    vec3 halfV = normalize(lDir + vec3(0.0, 0.0, 1.0));
+    float diff = clamp(dot(nrm, lDir), 0.0, 1.0) * (0.78 + 0.35 * g0);
+    // Crisp small pinpoint wet-slate specular glints strictly on sky-facing micro-facets!
+    float wetFlecks = smoothstep(0.46, 0.82, vn(q * 88.0 + seed * 13.0));
+    float spec = pow(max(dot(nrm, halfV), 0.0), 54.0) * (0.35 + 0.65 * wetFlecks) * smoothstep(0.20, -0.72, d.y) * 0.92;
+    float rim = pow(1.0 - max(nrm.z, 0.0), 3.4) * smoothstep(0.05, -0.80, d.y) * 0.18;
+    float collar = exp(-abs(q.y - waterY) / 0.0050) * smoothstep(1.04, 0.45, r) * 0.32;
+    return vec4(m, diff, clamp(spec + rim, 0.0, 1.0), collar);
+}
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float u = 1.0 / ref.y, wd = ref.x / ref.y;
-    vec2 q = rp / ref.y;
-    float cx = kp[0] * wd, W = 0.115 * kp[1], top = 0.17, pool = 0.80;
-    // The rock wall: vertical blocks with light on the edges.
-    float lip = top + 0.035 * (fbv(vec2(q.x * 3.0, 2.0)) - 0.5) + 0.10 * smoothstep(0.1, 0.9, abs(q.x - cx)) * (fbv(vec2(q.x * 1.4, 8.0)) - 0.75);
-    vec2 rw = q + 0.05 * vec2(fbv(q * 4.0) - 0.5, fbv(q * 4.0 + 7.0) - 0.5), k0 = vec2(rw.x * 13.0 + 0.9 * vn(vec2(rw.x * 9.0, 4.0)), 0.0); k0.y = rw.y * 4.2 + 2.6 * h3(vec2(floor(k0.x), 6.0)) + 0.5 * fract(k0.x); k0.x += 0.0;
-    float kx = fract(k0.x), ky = fract(k0.y), blk = h3(floor(k0)), sd0 = q.x < cx ? kx : 1.0 - kx;       // blocks of rock: x runs towards the water
-    float r0 = 0.45 + 0.35 * blk + 0.35 * smoothstep(0.55, 1.0, sd0) - 0.45 * smoothstep(0.88, 1.0, ky) - 0.30 * smoothstep(0.10, 0.0, min(kx, 1.0 - kx)) + 0.30 * smoothstep(0.16, 0.02, ky) + 0.9 * (fbv(q * vec2(38.0, 17.0)) - 0.5) + 0.7 * (fbv(q * vec2(9.0, 5.0) + 3.0) - 0.5);
-    float mist0 = 0.5 + 0.5 * smoothstep(0.75, 0.2, abs(q.x - cx));
-    g = 0.06 + 0.16 * smoothstep(0.45, 0.0, q.y) * mist0; a = 0.45;
-    float back = pines(q, lip + 0.02, 9.0, 0.17, 5.0, u);
-    g = mix(g, 0.05, back); ink = 0.45 * back;
-    float rock = smoothstep(-u, u, q.y - lip);
-    float nearW = exp(-pow2((q.x - cx) / (0.34 + 1.4 * W))), tone = 0.025 + max(r0, 0.0) * (0.06 + 0.34 * nearW * (0.55 + 0.6 * smoothstep(0.2, 0.8, q.y)));
-    g = mix(g, tone, rock); a = mix(a, 0.35, rock); ink = mix(ink, 0.60 * (1.0 - smoothstep(0.04, 0.22, tone)), rock);
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = rp / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    float cx = kp[0] * wd;
+    float W = 0.112 * clamp(kp[1], 0.30, 2.50);
+    float mistK = clamp(kp[2], 0.0, 1.50);
+    float poolY = 0.785;
 
-    // The water: threads that fall faster and faster, so the pattern gets longer on the way down.
-    float dy = max(q.y - lip, 0.0), fall = sqrt(dy + 0.02);
-    float edge = 0.030 * (fbv(vec2(q.y * 5.0, 3.0 + step(cx, q.x))) - 0.5) + 0.05 * dy;
-    float x = (q.x - cx) / (W + edge), inW = smoothstep(1.06, 0.86, abs(x)) * rock;
-    float s = 2.6 * fall - 0.55 * t;
-    float th = 0.55 * vn(vec2(q.x * 95.0, s * 2.2)) + 0.45 * vn(vec2(q.x * 38.0 + 3.0, s * 1.4));
-    float veil = 0.55 * vn(vec2(q.x * 21.0, s)) + 0.45 * vn(vec2(q.x * 9.0 + 7.0, 0.7 * s));
-    float body = inW * smoothstep(0.12, 0.62, 0.55 * th + 0.62 * veil + 0.10 - 0.22 * smoothstep(0.55, 1.0, abs(x)));
-    float lit = 0.40 + 0.85 * th * veil + 0.16 * exp(-dy * 18.0);
-    g = mix(g, lit, body); a = mix(a, 0.72 - 0.35 * th, body); ink *= 1.0 - body; hot = 0.70 * body * smoothstep(0.30, 0.95, th * veil * 1.8);
+    // --- 1) AIRY MISTY MOUNTAIN GORGE SKY & SOFT FAR FORESTED RIDGE ---
+    float cleftOpen = exp(-pow2((q.x - cx) / 0.56));
+    float lum = clamp(0.24 + 0.38 * smoothstep(0.56, 0.0, q.y) * (0.58 + 0.42 * cleftOpen)
+              + 0.07 * fbv(vec2(q.x * 1.7 - 0.010 * t, q.y * 4.0)), 0.10, 0.74);
+    float sa = 0.24 + 0.26 * cleftOpen;
+    float sh = 0.0;
+    float sk = 0.12 * (1.0 - cleftOpen);
 
-    // The pool: rings from the fall and a soft reflection.
-    float wy = q.y - pool, wet = smoothstep(-u, 2.0 * u, wy + 0.008 * sin(q.x * 9.0));
-    float z = 0.10 / (max(wy, 0.0) + 0.05), rx = (q.x - cx) * (1.0 + 0.25 * z);
-    float wave = vn(vec2(rx * 5.0, 7.0 * z + 0.55 * t)) * 0.6 + 0.4 * vn(vec2(rx * 13.0 + 4.0, 15.0 * z + 0.8 * t));
-    float near2 = exp(-pow2((q.x - cx) / (2.3 * W + 0.55 * max(wy, 0.0) + 0.02)));
-    float refl = near2 * smoothstep(0.30, 0.75, wave) * exp(-5.0 * max(wy, 0.0));
-    g = mix(g, 0.045 + 0.10 * wave * near2 + 0.55 * refl, wet); a = mix(a, 0.70, wet); hot *= 1.0 - wet; ink = mix(ink, 0.50 * (1.0 - near2), wet);
+    // Distant hazy woodland ridge visible through the gorge notch behind the upper falls.
+    float farY = 0.215 - 0.060 * fbv(vec2(q.x * 1.4 + 2.8, 3.7)) + 0.036 * exp(-pow2((q.x - cx) / 0.28));
+    float farW = wfWoodland(q + vec2(0.24, 0.0), farY, 2.3, 0.105, u);
+    lum = mix(lum, 0.24 + 0.10 * cleftOpen, farW * 0.74);
+    sk = mix(sk, 0.22, farW * 0.74);
 
-    // Wet boulders in the pool, dark against the water, and tall trees at the sides.
-    for (int i = 0; i < 9; i++) {
-        float fi = float(i), sgn = i < 5 ? -1.0 : 1.0, k = i < 5 ? fi : fi - 5.0, sz = 0.030 + 0.050 * h3(vec2(fi, 3.0)) + 0.016 * k; vec2 c = vec2(cx + sgn * (0.10 + W + 0.115 * k + 0.05 * h3(vec2(fi, 8.0))), pool + 0.045 + 0.040 * k + 0.02 * h3(vec2(fi, 1.0)));
-        vec2 d = (q - c) / vec2(1.45 * sz, 0.72 * sz); float wob = 0.22 * (fbv(q * 22.0 + 5.0 * fi) - 0.5), l = length(d) + wob, m = smoothstep(1.0 + u / sz, 1.0 - u / sz, l) * smoothstep(0.75, 0.55, d.y); if (m <= 0.0) continue;
-        float rim2 = smoothstep(0.62, 0.98, l) * smoothstep(0.1, -0.7, d.y - 0.45 * sgn * -d.x) * exp(-1.6 * abs(q.x - cx)), G = 0.03 + 0.07 * fbv(q * 60.0) + 0.42 * rim2;
-        g = mix(g, G, m); a = mix(a, 0.40, m); hot = mix(hot, 0.25 * rim2, m); ink = mix(ink, 0.70 * (1.0 - min(1.0, 2.2 * rim2)), m);
+    // --- 2) LAYERED OVERLAPPING STEPPED CLIFF BUTTRESSES (BACK -> FRONT, ZERO FULL-WIDTH STRIPES!) ---
+    // Back upper cliff headwall with natural cleft notch where the river spills over.
+    float notch = 0.068 * exp(-pow2((q.x - cx) / max(W * 1.75, 0.17)));
+    float headTop = wfStepProfile(q.x, 0.215 + notch - 0.055 * smoothstep(0.16, 0.75, abs(q.x - cx)), 0.048, 2.2, 1.4);
+    // Natural dense woodland crowning the upper cliff shoulders (tree height tapers naturally into the river cleft — zero vertical cut!).
+    float bankTaper = smoothstep(W * 0.65, W * 1.95, abs(q.x - cx));
+    float topWoods = wfWoodland(q, headTop + 0.012, 8.7, 0.145 * bankTaper, u) * smoothstep(W * 0.50, W * 0.85, abs(q.x - cx));
+    lum = mix(lum, 0.048 + 0.048 * cleftOpen * smoothstep(headTop, headTop - 0.12, q.y), topWoods);
+    sa = mix(sa, 0.14, topWoods);
+    sk = mix(sk, 0.72, topWoods);
+
+    // Back headwall rock (recessed slightly in cool gorge mist).
+    float dyHead = q.y - headTop;
+    float inHead = smoothstep(-1.5 * u, 1.5 * u, dyHead);
+    if (inHead > 0.001) {
+        float wetH = exp(-pow2((q.x - cx) / max(W * 2.4 + 0.18, 0.26)));
+        vec3 rh = wfButtressShade(q, dyHead, cx, 0.82, 1.4, wetH);
+        lum = mix(lum, rh.x + 0.035 * (1.0 - wetH), inHead);
+        sa = mix(sa, 0.20 + 0.22 * rh.y, inHead);
+        sh = mix(sh, 0.26 * rh.y, inHead);
+        sk = mix(sk, rh.z * 0.88, inHead);
     }
-    // Mist that rises where the water lands.
-    vec2 m = vec2((q.x - cx) / (0.10 + 2.0 * W), (q.y - pool + 0.02) / 0.15);
-    float fog = kp[2] * exp(-m.x * m.x - m.y * m.y * (m.y > 0.0 ? 5.0 : 0.7)) * (0.35 + 0.95 * fbv(vec2(q.x * 5.0 - 0.02 * t, q.y * 5.0 + 0.10 * t)));
-    g = mix(g, 0.62, min(0.92, fog)); a = mix(a, 0.45, min(0.9, fog)); ink *= 1.0 - min(1.0, 1.4 * fog); hot *= 1.0 - 0.6 * min(1.0, fog);
-    vec2 tr = max(spruces(vec2(q.x, q.y), 1.05, 2.6, 0.62, 3.0, u) * step(0.22 + W, abs(q.x - cx)), spruces(vec2(q.x + 0.11, q.y), 1.08, 4.4, 0.36, 8.0, u) * step(0.17 + W, abs(q.x - cx)));
-    g = mix(g, 0.022, tr.x); a = mix(a, 0.3, tr.x); hot *= 1.0 - tr.x; ink = mix(ink, 0.80, tr.x);
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    // Left stepped cliff buttress jutting forward from left edge toward the gorge (steps down in chunky rock terraces!).
+    float leftReach = smoothstep(cx - W * 0.55, cx - W * 1.45 - 0.18, q.x);
+    float leftTop = wfStepProfile(q.x, 0.345 + 0.175 * smoothstep(cx - 0.85, cx - W * 0.65, q.x), 0.095, 2.7, 5.2);
+    float dyLeft = q.y - leftTop;
+    float inLeft = smoothstep(-1.5 * u, 1.5 * u, dyLeft) * smoothstep(0.02, 0.18, leftReach + 0.10 * (vn(q * 11.0) - 0.5));
+    if (inLeft > 0.001) {
+        float wetL = exp(-pow2((q.x - (cx - W * 1.1)) / 0.24));
+        vec3 rl = wfButtressShade(q, dyLeft, cx, 0.96, 5.2, wetL);
+        lum = mix(lum, rl.x, inLeft);
+        sa = mix(sa, 0.18 + 0.26 * rl.y, inLeft);
+        sh = mix(sh, 0.34 * rl.y, inLeft);
+        sk = mix(sk, rl.z, inLeft);
+    }
+
+    // Right stepped cliff buttress jutting forward from right edge (higher bolder framing crag!).
+    float rightReach = smoothstep(cx + W * 0.62, cx + W * 1.45 + 0.16, q.x);
+    float rightTop = wfStepProfile(q.x, 0.305 + 0.165 * smoothstep(cx + 0.78, cx + W * 0.72, q.x), 0.090, 2.9, 9.6);
+    float dyRight = q.y - rightTop;
+    float inRight = smoothstep(-1.5 * u, 1.5 * u, dyRight) * smoothstep(0.02, 0.18, rightReach + 0.10 * (vn(q * 12.0 + 3.0) - 0.5));
+    if (inRight > 0.001) {
+        float wetR = exp(-pow2((q.x - (cx + W * 1.1)) / 0.24));
+        vec3 rr = wfButtressShade(q, dyRight, cx, 1.00, 9.6, wetR);
+        lum = mix(lum, rr.x, inRight);
+        sa = mix(sa, 0.18 + 0.26 * rr.y, inRight);
+        sh = mix(sh, 0.34 * rr.y, inRight);
+        sk = mix(sk, rr.z, inRight);
+    }
+
+    // --- 3) UPPER FALL CURTAINS + OFFSET PROJECTING MID-GORGE ROCK LEDGES THAT BREAK THE FLOW! ---
+    // Stream A (Left main heavy plunge): pours continuously from headTop down onto Lower Ledge B (y ~ 0.61)!
+    float yLedgeA = wfStepProfile(q.x, 0.455, 0.026, 4.2, 13.7);
+    float yLedgeB = wfStepProfile(q.x, 0.625, 0.028, 3.8, 18.4);
+
+    vec2 wUpperLeft = wfWaterCurtain(q, cx - 0.24 * W, W * 0.56, headTop - 0.004, yLedgeB + 0.025, 1.7, 0.58);
+    vec2 wUpperRight = wfWaterCurtain(q, cx + 0.36 * W, W * 0.44, headTop - 0.004, yLedgeA + 0.016, 4.3, 0.54);
+    // Thin silvery side rill spilling over the stepped left buttress ledges.
+    vec2 wSideRill = wfWaterCurtain(q, cx - W * 1.82, W * 0.14, leftTop - 0.003, poolY + 0.01, 11.2, 0.48);
+
+    float wTopA = clamp(max(max(wUpperLeft.x, wUpperRight.x), wSideRill.x * 0.72), 0.0, 1.0);
+    float wTopB = max(max(wUpperLeft.y * wUpperLeft.x, wUpperRight.y * wUpperRight.x), wSideRill.y * wSideRill.x * 0.72) / max(wTopA, 0.001);
+    if (wTopA > 0.001) {
+        lum = mix(lum, wTopB, wTopA);
+        sa = mix(sa, 0.24, wTopA);
+        sh = mix(sh, 0.68 * wTopA * smoothstep(0.45, 0.96, wTopB), wTopA);
+        sk *= 1.0 - wTopA;
+    }
+
+    // Projecting Rock Ledge A (jutting in from right-center at y ~ 0.455 — physically catches wUpperRight!).
+    float maskLedgeA = smoothstep(W * 0.95, W * 0.18, abs(q.x - (cx + 0.52 * W)))
+                     * smoothstep(-1.5 * u, 1.5 * u, q.y - yLedgeA)
+                     * smoothstep(yLedgeA + 0.14, yLedgeA + 0.055, q.y);
+    if (maskLedgeA > 0.001) {
+        vec3 ra = wfButtressShade(q, q.y - yLedgeA, cx, 1.04, 13.7, 0.95);
+        lum = mix(lum, ra.x, maskLedgeA);
+        sh = mix(sh, 0.44 * ra.y, maskLedgeA);
+        sk = mix(sk, ra.z, maskLedgeA);
+    }
+
+    // Mid-tier broken cascades bouncing off Rock Ledge A down into the pool / lower apron!
+    vec2 wMidR1 = wfWaterCurtain(q, cx + 0.34 * W, W * 0.44, yLedgeA - 0.005, poolY + 0.02, 7.1, 0.62);
+    vec2 wMidR2 = wfWaterCurtain(q, cx + 0.98 * W, W * 0.28, yLedgeA + 0.006, poolY + 0.02, 14.5, 0.55);
+    float wMidA = clamp(max(wMidR1.x, wMidR2.x * 0.88), 0.0, 1.0);
+    float wMidB = max(wMidR1.y * wMidR1.x, wMidR2.y * wMidR2.x * 0.88) / max(wMidA, 0.001);
+    if (wMidA > 0.001) {
+        lum = mix(lum, wMidB, wMidA);
+        sa = mix(sa, 0.24, wMidA);
+        sh = mix(sh, 0.72 * wMidA * smoothstep(0.42, 0.96, wMidB), wMidA);
+        sk *= 1.0 - wMidA;
+    }
+
+    // Projecting Rock Ledge B (jutting in from left-center at y ~ 0.625 — breaks wUpperLeft into frothy apron!).
+    float maskLedgeB = smoothstep(W * 1.15, W * 0.24, abs(q.x - (cx - 0.48 * W)))
+                     * smoothstep(-1.5 * u, 1.5 * u, q.y - yLedgeB)
+                     * smoothstep(yLedgeB + 0.14, yLedgeB + 0.06, q.y);
+    if (maskLedgeB > 0.001) {
+        vec3 rb = wfButtressShade(q, q.y - yLedgeB, cx, 1.06, 18.4, 1.0);
+        lum = mix(lum, rb.x, maskLedgeB);
+        sh = mix(sh, 0.46 * rb.y, maskLedgeB);
+        sk = mix(sk, rb.z, maskLedgeB);
+    }
+
+    // Lower foaming whitewater apron spilling off Ledge B into the misty plunge pool!
+    vec2 wLowL = wfWaterCurtain(q, cx - 0.26 * W, W * 0.78, yLedgeB - 0.006, poolY + 0.025, 19.3, 0.66);
+    if (wLowL.x > 0.001) {
+        lum = mix(lum, wLowL.y, wLowL.x);
+        sa = mix(sa, 0.22, wLowL.x);
+        sh = mix(sh, 0.76 * wLowL.x * smoothstep(0.40, 0.96, wLowL.y), wLowL.x);
+        sk *= 1.0 - wLowL.x;
+    }
+
+    // Billowy localized splash mist plumes erupting where water impacts Ledge A & Ledge B!
+    float mistA = exp(-pow2((q.x - (cx + 0.40 * W)) / max(W * 0.95, 0.09)) - pow2((q.y - (yLedgeA - 0.006)) / 0.042))
+                * (0.42 + 0.58 * fbv(vec2(q.x * 7.2 - 0.04 * t, q.y * 8.0 + 0.16 * t))) * mistK * 0.62;
+    float mistB = exp(-pow2((q.x - (cx - 0.24 * W)) / max(W * 1.15, 0.11)) - pow2((q.y - (yLedgeB - 0.006)) / 0.048))
+                * (0.42 + 0.58 * fbv(vec2(q.x * 6.4 + 0.04 * t, q.y * 7.4 + 0.18 * t))) * mistK * 0.68;
+    float midMist = clamp(mistA + mistB, 0.0, 0.84);
+    lum = mix(lum, 0.82, midMist);
+    sa = mix(sa, 0.20, midMist);
+    sh = mix(sh, 0.44 * midMist, midMist);
+    sk *= 1.0 - midMist;
+
+    // --- 4) CALM DARK PLUNGE POOL WITH EXPANDING FALLS RIPPLES & BROKEN SHIMMER ---
+    float wy = q.y - poolY;
+    float inPool = smoothstep(-u, 2.2 * u, wy + 0.005 * sin(q.x * 12.0));
+    if (inPool > 0.001) {
+        float pz = 0.092 / (max(wy, 0.0) + 0.044);
+        float rx = (q.x - cx) * (1.0 + 0.22 * pz);
+        float rDist = length(vec2((q.x - (cx + 0.10 * W)) * 0.48, max(wy, 0.0) * 2.4));
+        float rings = 0.5 + 0.5 * sin(rDist * 40.0 - 1.05 * t) * exp(-rDist * 3.0);
+        float wv = 0.58 * vn(vec2(rx * 5.4, pz * 8.0 + 0.38 * t)) + 0.42 * vn(vec2(rx * 14.5 + 2.8, pz * 16.0 + 0.65 * t));
+        float nearF = exp(-pow2((q.x - (cx + 0.08 * W)) / max(W * 2.5 + 0.56 * max(wy, 0.0), 0.18)));
+        float churn = exp(-max(wy, 0.0) * 26.0) * nearF * smoothstep(0.24, 0.72, wv + 0.32 * rings);
+        float refl = nearF * smoothstep(0.32, 0.78, wv * 0.72 + 0.34 * rings) * exp(-3.8 * max(wy, 0.0));
+        float pLum = clamp(0.032 + 0.082 * wv * (0.35 + 0.65 * nearF) + 0.44 * refl + 0.52 * churn, 0.020, 0.94);
+        lum = mix(lum, pLum, inPool);
+        sa = mix(sa, 0.38 + 0.28 * refl, inPool);
+        sh = mix(sh, 0.48 * churn + 0.26 * refl, inPool);
+        sk = mix(sk, clamp(0.76 * (1.0 - min(1.0, 1.45 * nearF + churn)), 0.0, 0.86), inPool);
+    }
+
+    // --- 5) ASYMMETRIC ANGULAR WET RIVER STONES WITH CRISP SMALL SPECULAR GLINTS ---
+    for (int i = 0; i < 6; i++) {
+        vec2 bc; vec2 br; float bW; float bSd;
+        if (i == 0) { bc = vec2(cx - W * 1.90 - 0.24, poolY + 0.105); br = vec2(0.118, 0.056); bW = poolY + 0.128; bSd = 1.3; }
+        else if (i == 1) { bc = vec2(cx - W * 1.42 - 0.06, poolY + 0.062); br = vec2(0.068, 0.034); bW = poolY + 0.078; bSd = 4.7; }
+        else if (i == 2) { bc = vec2(cx - W * 2.35 - 0.40, poolY + 0.168); br = vec2(0.145, 0.068); bW = poolY + 0.205; bSd = 8.1; }
+        else if (i == 3) { bc = vec2(cx + W * 1.72 + 0.12, poolY + 0.082); br = vec2(0.095, 0.046); bW = poolY + 0.102; bSd = 15.2; }
+        else if (i == 4) { bc = vec2(cx + W * 1.24 + 0.04, poolY + 0.040); br = vec2(0.050, 0.024); bW = poolY + 0.052; bSd = 19.8; }
+        else { bc = vec2(cx + W * 2.10 + 0.26, poolY + 0.155); br = vec2(0.130, 0.062); bW = poolY + 0.190; bSd = 23.5; }
+        vec4 st = wfStone(q, bc, br, bSd, bW, cx, u);
+        if (st.x <= 0.001) continue;
+        float distAtt = exp(-0.80 * abs(bc.x - cx));
+        float sLum = clamp(0.024 + 0.098 * st.y * (0.45 + 0.55 * distAtt) + 0.84 * st.z * (0.55 + 0.45 * distAtt), 0.018, 0.96);
+        lum = mix(lum, max(sLum, st.w), st.x);
+        sa = mix(sa, 0.22 + 0.24 * st.z, st.x);
+        sh = mix(sh, clamp(0.84 * st.z, 0.0, 0.90), st.x);
+        sk = mix(sk, clamp(0.84 * (1.0 - min(1.0, 1.8 * st.z + st.w)), 0.0, 0.90), st.x);
+    }
+
+    // --- 6) BILLOWY RISING PLUNGE MIST DISSOLVING THE BASE OF THE WATERFALL (kp[2]) ---
+    vec2 mp = vec2((q.x - (cx + 0.06 * W)) / max(0.16 + 2.4 * W, 0.28), (q.y - (poolY - 0.014)) / 0.155);
+    float mN = 0.58 * fbv(vec2(q.x * 4.2 - 0.024 * t, q.y * 5.0 + 0.14 * t))
+             + 0.42 * vn(vec2(q.x * 9.2 + 0.030 * t, q.y * 10.2 + 0.20 * t));
+    float mistBase = mistK * exp(-mp.x * mp.x - mp.y * mp.y * (mp.y > 0.0 ? 4.8 : 0.85))
+                   * smoothstep(0.10, 0.86, 0.28 + 0.96 * mN);
+    float mf = clamp(mistBase, 0.0, 0.92);
+    lum = mix(lum, 0.84, mf);
+    sa = mix(sa, 0.18, mf);
+    sh = mix(sh, 0.50 * mf, mf);
+    sk *= 1.0 - mf;
+
+    // --- 7) DARK VS LIGHT POLARITY: AIRY WHITE PAPER SKY & WHITEWATER ON LIGHT MODE, RICH STEPPED INK ROCKS! ---
+    float darkG = clamp(lum, 0.015, 0.98);
+    // Keep sky, waterfall foam, and mist pure airy paper white; stepped dark crags & boulders read as layered charcoal wash!
+    float lightG = clamp(smoothstep(0.74, 0.032, lum) * 0.86, 0.008, 0.88);
+    g = mix(darkG, lightG, lightPage);
+    a = clamp(mix(sa, 0.16 + 0.34 * lightG, lightPage) * mix(1.35, 0.6, peak), 0.0, 1.0);
+    hot = clamp(mix(sh, smoothstep(0.55, 0.88, lightG) * 0.66, lightPage), 0.0, 0.88);
+    ink = clamp(mix(sk, 0.24 * smoothstep(0.62, 0.88, lightG), lightPage), 0.0, 0.90);
+    c2 = clamp(mf * 0.36 + midMist * 0.28, 0.0, 0.55);
+    wh = 0.92;
 }
 `;
 

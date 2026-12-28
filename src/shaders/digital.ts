@@ -51,8 +51,9 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Wireframe terrain: 3D perspective retro vector mountain flyover with crisp
- * glowing mesh lines receding toward the horizon. */
+/* Wireframe terrain (Plan B): elevated 3D ray-marched alpine S-valley with real
+ * sculpted mountains on both sides, transverse cross-valley profile ribs,
+ * and glowing topographic elevation contours fading cleanly into horizon mist. */
 export const WIRETERRAIN_FIELD = `
 float terrainH(vec2 p) {
     float valley = smoothstep(0.10, 1.70, abs(p.x));
@@ -91,57 +92,199 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-/* Orbital HUD: precision sci-fi holographic rings with counter-rotating
- * segmented arcs, degree tick marks and a sweeping scan sector. */
+/* Precision vernier dial: monumental off-page optical dividing circle with
+ * brushed stepped metal rings, two counter-gliding engraved vernier scales,
+ * and a refined stationary hairline reading window (distinct from radar). */
 export const HUD_FIELD = `
+// Crisp engraved dial tick hierarchy along periodic coordinate ph:
+// returns (anti-aliased line coverage, prominence [0.48 minor, 0.76 mid-5, 1.00 major-10]).
+vec2 hudDialTicks(float ph, float arcPitch, float dFromSeam, float minorL, float midL, float majorL, float u, float w0) {
+    float idx = floor(ph + 0.5);
+    float dist = abs(ph - idx) * arcPitch;
+    float isMid = step(abs(mod(idx + 0.5, 5.0) - 0.5), 0.15);
+    float isMaj = step(abs(mod(idx + 0.5, 10.0) - 0.5), 0.15);
+    float tLen = mix(mix(minorL, midL, isMid), majorL, isMaj);
+    float inLen = smoothstep(0.0, 1.3 * u, dFromSeam) * smoothstep(tLen + 1.3 * u, tLen - 0.7 * u, dFromSeam);
+    float tw = mix(mix(0.72, 0.96, isMid), 1.24, isMaj) * w0;
+    float pitchFade = smoothstep(1.6 * u, 4.0 * u, arcPitch);
+    float line = ln(dist / u, tw) * inLen * pitchFade;
+    float prom = mix(mix(0.50, 0.78, isMid), 1.00, isMaj);
+    return vec2(line, prom);
+}
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    vec2 q = obj(rp, kp[0], kp[1], 0.0) / max(kp[2], 0.08);
-    float u = 1.0 / (max(kp[2], 0.08) * unit());
-    float r = length(q), th = atan(q.y, q.x), T = t * kp[5] * 0.5;
-    float w = lw() * u;
-    float bg = exp(-r * 2.1) * 0.14;
-    g = 0.02 + bg; a = 0.40 * bg; ink = 0.45 * (1.0 - bg); hot = 0.0;
+    float u = 1.0 / max(ref.y, 1.0), wd = ref.x / max(ref.y, 1.0);
+    vec2 q = rp / max(ref.y, 1.0);
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
+    float w0 = lw();
+    float T = t * kp[5] * 0.5;
 
-    // Crosshair axes & outer degree tick ring.
-    float crossL = max(ln(q.x / u, lw()), ln(q.y / u, lw())) * smoothstep(1.25, 0.95, r) * smoothstep(0.06, 0.16, r) * 0.28;
-    float ticksN = floor(kp[4] + 0.5);
-    float tickAng = abs(fract(th * ticksN / 6.28318 + 0.5) - 0.5) * 6.28318 / ticksN * r;
-    float major = step(0.5, cos(th * ticksN * 0.25));
-    float tickLen = mix(0.025, 0.052, major);
-    float ticks = ln(tickAng / u, lw() * 0.85) * smoothstep(tickLen + u, tickLen, abs(r - 0.96));
-    g += crossL + 0.62 * ticks; a = max(a, clamp(crossL * 1.4 + 0.75 * ticks, 0.0, 1.0));
+    // Monumental dividing-engine dial entering gracefully from the right border (partly off-page).
+    // Adapts smoothly on narrow portrait screens so the reading window and both scales stay cleanly framed.
+    float R = clamp(kp[2], 0.12, 0.85) * mix(1.52, 2.02, smoothstep(0.55, 1.15, wd));
+    float cxWide = (kp[0] + 0.28) * wd;
+    float cxPort = kp[0] * wd + 0.62 * R;
+    vec2 ctr = vec2(mix(cxPort, cxWide, smoothstep(0.55, 1.15, wd)), kp[1] + 0.03);
+    vec2 dp = q - ctr;
+    float r = length(dp);
+    float rn = r / max(R, 0.08);
+    float th = atan(dp.y, dp.x);
+    // Angle relative to 9 o'clock (pi = pointing directly into the calm open left reading margin).
+    float relTh = mod(th + 6.2831853, 6.2831853) - 3.14159265;
 
-    // Nested counter-rotating segmented holographic HUD arcs.
-    float N = floor(kp[3] + 0.5);
-    for (int i = 0; i < 8; i++) {
-        float fi = float(i); if (fi >= N) break;
-        float k = (fi + 0.8) / (N + 0.4);
-        float R = 0.14 + 0.78 * k;
-        float dir = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
-        float ang = th + dir * T * (0.12 + 0.20 * (1.0 - k)) + fi * 1.7;
-        float segs = 2.0 + mod(fi * 3.0, 5.0);
-        float segPh = fract(ang * segs / 6.28318);
-        float gap = 0.18 + 0.24 * h3(vec2(fi, 3.2));
-        float inSeg = smoothstep(gap, gap + 0.02, segPh) * smoothstep(1.0, 0.98, segPh);
-        float thick = (mod(fi, 3.0) < 0.5 ? 0.022 : 0.005) + w;
-        float dr = abs(r - R);
-        float arc = smoothstep(thick + u, thick, dr) * inSeg;
-        float thinRing = ln(dr / u, lw() * 0.7) * 0.28;
-        float dash = mod(fi, 3.0) < 0.5 ? (0.45 + 0.55 * step(0.3, fract(ang * 24.0 / 6.28318))) : 1.0;
-        g += 0.68 * arc * dash + thinRing;
-        a = max(a, clamp(0.95 * arc + 0.5 * thinRing, 0.0, 1.0));
-        hot = max(hot, 0.50 * arc * smoothstep(gap + 0.08, gap + 0.01, segPh));
+    // Calm dark matte studio ground (or crisp archival white drafting paper) with soft drop-shadow behind bezel.
+    float dropShad = exp(-max(rn - 1.055, 0.0) * 18.0) * step(1.050, rn);
+    float rimGlow = exp(-abs(rn - 1.055) * 9.0) * 0.075 * (0.40 + 0.60 * kp[6]);
+    float sg = mix(0.022 + rimGlow, 0.008 + 0.026 * dropShad, lightPage);
+    float sa = mix(0.26 * rimGlow, 0.0, lightPage);
+    float sk = mix(0.42 + 0.30 * dropShad, 0.0, lightPage);
+    float sh = 0.0, slamp = 0.0, sc2 = 0.0;
+
+    // Tactile directional satin lathe-turned metal sheen rolling cleanly over the curved instrument rings.
+    // Grazing top-left light source (relTh ~ +0.42) gives authentic sculptural metal volume!
+    float sheenA = 0.5 + 0.5 * cos((relTh - 0.36) * 2.0);
+    float sheenB = 0.5 + 0.5 * cos((relTh + 0.62) * 3.0);
+    float sheen = 0.72 * sheenA + 0.28 * sheenB;
+    float microTurn = 0.5 + 0.5 * sin(rn * 680.0);
+    float fineGrain = 0.5 + 0.5 * vn(vec2(rn * 360.0, relTh * 24.0));
+    float satin = 0.60 * microTurn + 0.40 * fineGrain;
+
+    // Concentric machined ring zones:
+    // - Outer fixed chamfered bezel: rn in [1.000, 1.055]
+    // - Main graduated scale ring (glides clockwise): rn in [0.760, 1.000]
+    // - Razor machined vernier seam: rn = 0.760
+    // - Inner vernier scale ring (glides counter-clockwise): rn in [0.540, 0.760]
+    // - Recessed stepped inner drum & sub-rings (kp[3]): rn < 0.540
+    float inBody  = smoothstep(1.058 + u / R, 1.053 - u / R, rn);
+    float inBezel = smoothstep(1.056, 1.050, rn) * smoothstep(0.997, 1.003, rn);
+    float inMain  = smoothstep(1.002, 0.996, rn) * smoothstep(0.757, 0.763, rn);
+    float inVern  = smoothstep(0.759, 0.753, rn) * smoothstep(0.537, 0.543, rn);
+    float inDrum  = smoothstep(0.540, 0.534, rn);
+
+    // Distinct brushed metal tones per ring so the two moving scales read as separate fitted metal parts!
+    float bezelSlope = smoothstep(1.000, 1.055, rn);
+    float vBezel = mix(0.14 + 0.16 * sheen * (0.55 + 0.45 * (1.0 - bezelSlope)) + 0.02 * satin,
+                       0.12 + 0.07 * (1.0 - sheen) + 0.02 * bezelSlope, lightPage);
+    float vMain  = mix(0.085 + 0.115 * sheen + 0.024 * satin,
+                       0.048 + 0.042 * (1.0 - sheen) + 0.012 * satin, lightPage);
+    float vVern  = mix(0.145 + 0.145 * sheen + 0.026 * satin,
+                       0.098 + 0.056 * (1.0 - sheen) + 0.014 * satin, lightPage);
+    float vDrum  = mix(0.055 + 0.075 * sheen * smoothstep(0.10, 0.54, rn) + 0.018 * satin,
+                       0.032 + 0.030 * (1.0 - sheen), lightPage);
+
+    float bodyVal = vBezel;
+    bodyVal = mix(bodyVal, vMain, inMain);
+    bodyVal = mix(bodyVal, vVern, inVern);
+    bodyVal = mix(bodyVal, vDrum, inDrum);
+
+    // Machined split grooves (recessed shadow + crisp micro-chamfer catch-light right beside each seam!).
+    float gSeam  = exp(-abs(rn - 0.760) * R / (2.0 * u));
+    float gInner = exp(-abs(rn - 0.540) * R / (2.0 * u));
+    float gOuter = exp(-abs(rn - 1.000) * R / (1.8 * u));
+    float grooves = clamp(gSeam * 0.96 + gInner * 0.74 + gOuter * 0.64, 0.0, 1.0);
+    float chamferHi = (exp(-abs(rn - 0.755) * R / (1.6 * u)) * 0.45
+                     + exp(-abs(rn - 1.053) * R / (2.0 * u)) * 0.62
+                     + exp(-abs(rn - 0.536) * R / (1.6 * u)) * 0.36) * (0.50 + 0.50 * sheen);
+
+    sg = mix(sg, mix(clamp(bodyVal * (1.0 - 0.78 * grooves) + 0.24 * chamferHi, 0.0, 0.92),
+                     clamp(bodyVal + 0.24 * grooves, 0.0, 0.85), lightPage), inBody);
+    sa = mix(sa, mix(0.24 * sheen * (1.0 - 0.7 * grooves) + 0.30 * chamferHi, 0.14 * grooves, lightPage), inBody);
+    sk = mix(sk, mix(0.24 + 0.66 * grooves, 0.16 * grooves, lightPage), inBody);
+
+    // Subtle stationary optical reading-window recess & focused illumination centered at 9 o'clock (NO radar sweep!).
+    float winTh = 0.135;
+    float inWin = smoothstep(winTh + 0.006, winTh - 0.004, abs(relTh))
+                * smoothstep(0.535, 0.545, rn) * smoothstep(1.010, 0.998, rn);
+    float winGlow = exp(-relTh * relTh * 28.0) * exp(-pow((rn - 0.765) / 0.20, 2.0)) * clamp(kp[6], 0.0, 1.5);
+    sg += (winGlow * mix(0.16, 0.032, lightPage) + inWin * mix(0.035, 0.015, lightPage)) * inBody;
+    sa = max(sa, winGlow * 0.42 * inBody);
+
+    // --- TWO COUNTER-GLIDING ENGRAVED SCALES ---
+    // Scale 1 (Main Scale, rn in [0.76..1.00]): glides smoothly clockwise.
+    // Scale 2 (Vernier Scale, rn in [0.54..0.76]): glides smoothly counter-clockwise at real 10:9 vernier ratio!
+    float marksN = max(floor(kp[4] + 0.5), 12.0) * 3.0; // 180 crisp graduations by default
+    float vernMarksN = floor(marksN * (10.0 / 9.0) + 0.5);
+    float mainShift = 0.036 * T;
+    float vernShift = -0.024 * T;
+    float mainPh = (th + mainShift) * marksN / 6.2831853;
+    float vernPh = (th + vernShift) * vernMarksN / 6.2831853;
+
+    // Main ticks extend outward from the shared mechanical seam rn = 0.760.
+    vec2 tMain = hudDialTicks(mainPh, 6.2831853 * r / marksN, (rn - 0.760) * R, 0.044 * R, 0.078 * R, 0.122 * R, u, w0);
+    // Fine secondary outer bezel index ticks hanging inward from rn = 1.000.
+    vec2 tOuter = hudDialTicks(mainPh * 0.5, 6.2831853 * r / (marksN * 0.5), (1.000 - rn) * R, 0.018 * R, 0.034 * R, 0.052 * R, u, w0 * 0.85);
+    // Vernier ticks extend inward from the shared mechanical seam rn = 0.760.
+    vec2 tVern = hudDialTicks(vernPh, 6.2831853 * r / vernMarksN, (0.760 - rn) * R, 0.040 * R, 0.072 * R, 0.110 * R, u, w0);
+
+    // Crisp concentric engraved ring circles + inner sub-scales governed by kp[3] ("Rings": 2..8).
+    float ringLines = ln(abs(rn - 1.055) * R / u, w0 * 1.15) * 0.86
+                    + ln(abs(rn - 1.000) * R / u, w0 * 0.90) * 0.72
+                    + ln(abs(rn - 0.760) * R / u, w0 * 0.85) * 0.56
+                    + ln(abs(rn - 0.540) * R / u, w0 * 0.98) * 0.72;
+
+    float extraN = clamp(floor(kp[3] + 0.5), 2.0, 8.0);
+    float innerTicks = 0.0;
+    for (int i = 0; i < 6; i++) {
+        float fi = float(i);
+        if (fi >= extraN - 2.0) break;
+        float frac = (fi + 1.0) / max(extraN - 1.0, 1.0);
+        float rk = mix(0.485, 0.18, frac);
+        ringLines += ln(abs(rn - rk) * R / u, w0 * 0.72) * mix(0.52, 0.28, frac);
+        if (mod(fi, 2.0) < 0.5) {
+            float subN = max(floor(marksN * 0.30 * rk + 0.5) * 2.0, 12.0);
+            float subShift = (mod(fi, 4.0) < 1.5 ? 1.0 : -1.0) * 0.020 * T;
+            vec2 tSub = hudDialTicks((th + subShift) * subN / 6.2831853, 6.2831853 * r / subN, (rk - rn) * R, 0.016 * R, 0.028 * R, 0.040 * R, u, w0 * 0.78);
+            innerTicks = max(innerTicks, tSub.x * tSub.y * 0.62);
+        }
     }
 
-    // Sweeping holographic scan wedge.
-    if (kp[6] > 0.01) {
-        float sweep = mod(th - 0.55 * T + 6.28318, 6.28318);
-        float wedge = exp(-sweep * 3.8) * step(r, 0.96) * kp[6] * 0.42;
-        float lead = exp(-sweep * 55.0) * step(r, 0.96) * kp[6] * 0.85;
-        g += wedge + lead; a = max(a, clamp(wedge * 1.6 + lead, 0.0, 1.0)); hot = max(hot, 0.65 * lead);
-    }
-    ink *= 1.0 - clamp(g * 1.4, 0.0, 1.0);
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+    // Refined stationary optical reading-window frame at 9 o'clock (thin machined arc rails + crisp window edges).
+    float winSide = ln(abs(abs(relTh) - winTh) * r / u, w0 * 0.90)
+                  * smoothstep(0.530, 0.542, rn) * smoothstep(1.012, 1.000, rn) * 0.72;
+    float winArcs = (ln(abs(rn - 1.004) * R / u, w0 * 1.10) + ln(abs(rn - 0.538) * R / u, w0 * 1.10))
+                  * smoothstep(winTh + 0.008, winTh - 0.002, abs(relTh)) * 0.76;
+
+    // Delicate slender etched sighting hairline + tiny precision recessed bezel notch (replaces chunky cartoon triangle!).
+    float yIdx = abs(dp.y);
+    float leftSight = ln(yIdx / u, w0 * 0.68) * step(dp.x, 0.0)
+                    * smoothstep(1.07 * R, 1.10 * R, r) * smoothstep(1.48 * R, 1.14 * R, r) * 0.38;
+    // Ultra-crisp sighting wire spanning cleanly across the reading window & both scales.
+    float readHair = ln(yIdx / u, w0 * 0.92) * step(dp.x, 0.0)
+                   * smoothstep(0.525 * R, 0.540 * R, r) * smoothstep(1.062 * R, 1.048 * R, r);
+    // Tiny, sleek precision needle notch tucked flush at the outer bezel edge (width ~ 0.018*R, slender & machined!).
+    float notchX = -(dp.x + 1.055 * R); // positive just outside bezel
+    float notch = smoothstep(0.0, 1.2 * u, notchX) * smoothstep(0.024 * R, 0.021 * R, notchX)
+                * smoothstep(notchX * 0.34 + 1.2 * u, notchX * 0.34 - 0.8 * u, yIdx);
+
+    // Combine engraved marks with gentle illumination boost inside the stationary optical reading window.
+    float boost = 0.86 + 0.38 * winGlow;
+    float marks = max(
+        max(tMain.x * tMain.y * 0.98, tVern.x * tVern.y * 0.95),
+        max(tOuter.x * tOuter.y * 0.66, innerTicks)
+    ) * boost;
+    float structLines = clamp(ringLines * (0.76 + 0.24 * sheen) + winSide + winArcs + leftSight, 0.0, 1.0);
+    float engrave = clamp(max(marks, structLines), 0.0, 1.0);
+
+    // Composite fine silver-etched ticks on dark satin metal / crisp dark-graphite rulings on white drafting paper.
+    sg = mix(sg, mix(clamp(sg + 0.82 * engrave, 0.0, 0.97), clamp(sg + 0.80 * engrave, 0.0, 0.93), lightPage), engrave);
+    sa = max(sa, engrave * mix(0.90, 0.55, lightPage));
+    sh = max(sh, marks * mix(0.48, 0.60, lightPage) + chamferHi * (1.0 - lightPage) * 0.22);
+    sk *= 1.0 - clamp(engrave * 0.88, 0.0, 0.88);
+
+    // Razor hairline sighting wire & precision bezel needle (warm ruby/gold hairline highlight).
+    float fid = clamp(max(readHair, notch), 0.0, 1.0);
+    sg = mix(sg, mix(0.96, 0.18, lightPage), fid);
+    sa = max(sa, fid * 0.96);
+    slamp = max(slamp, fid * 0.94 * clamp(0.48 + 0.52 * kp[6], 0.35, 1.0));
+    sh = max(sh, fid * (1.0 - lightPage) * 0.68);
+    sk *= 1.0 - fid;
+
+    g = clamp(sg, 0.0, 0.98);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    c2 = clamp(sc2 + winGlow * 0.32, 0.0, 0.55);
+    hot = clamp(sh, 0.0, 0.86);
+    ink = clamp(sk, 0.0, 0.92);
+    lamp = clamp(slamp, 0.0, 0.94);
+    wh = 0.90;
 }
 `;
 

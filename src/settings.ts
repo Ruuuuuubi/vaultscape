@@ -1,7 +1,7 @@
 import { CIRCADIAN_DEFAULTS, type CircadianSlot } from "./colors";
 import { kindOf } from "./styles/own";
 import { rowsOf } from "./styles/params";
-import { readThemeStudio, THEME_STUDIO_DEFAULTS, type ThemeStudioConfig } from "./theme-studio";
+import { type OwnTheme, readOwnTheme, readThemeStudio, THEME_STUDIO_DEFAULTS, type ThemeStudioConfig } from "./theme-studio";
 
 /* The values that each style keeps for itself. */
 export interface StyleValues {
@@ -66,6 +66,8 @@ export interface SharedValues {
     bgRotate: number;       // auto-rotate interval in minutes (0 = off)
     bgRotateFrom: string;   // pool for auto-rotate: favorites, group, all, own
     bgStatusBar: boolean;   // show compact style switcher pill in status bar
+    bgFocusBar: boolean;    // the focus timer in the icon bar
+    bgGraphButton: boolean; // a button that centres the graph
     bgRibW: number;         // Fluted glass: the width of one glass rib, screen pixels
     bgSpeedAll: number;     // percent of each style's own speed
     bgZoom: number;         // percent of each style's own zoom, only the older styles
@@ -99,6 +101,7 @@ export interface VaultscapeSettings extends StyleValues, TopoValues, SharedValue
     bgRules: SceneRule[];
     bgCircadianSlots: Record<CircadianSlot, string>;
     bgTheme: ThemeStudioConfig;
+    bgThemes: OwnTheme[];   // your own themes
 }
 
 type KeysOf<T> = { [K in keyof VaultscapeSettings]: VaultscapeSettings[K] extends T ? K : never }[keyof VaultscapeSettings];
@@ -152,6 +155,8 @@ export const DEFAULTS: VaultscapeSettings = {
     bgRotate: 0,
     bgRotateFrom: "favorites",
     bgStatusBar: false,
+    bgFocusBar: false,
+    bgGraphButton: true,
     bgRibW: 28,
     bgSpeedAll: 100,
     bgZoom: 100,
@@ -177,7 +182,8 @@ export const DEFAULTS: VaultscapeSettings = {
     bgFavorites: [],
     bgRules: [],
     bgCircadianSlots: { ...CIRCADIAN_DEFAULTS },
-    bgTheme: { ...THEME_STUDIO_DEFAULTS, helpers: [] },
+    bgTheme: { ...THEME_STUDIO_DEFAULTS, helpersOff: [] },
+    bgThemes: [],
 };
 
 export const STYLE_KEYS = ["bgDot", "bgBright", "bgGreen", "bgSpeed", "bgDensity", "bgPeak", "bgTint"] as const;
@@ -305,6 +311,23 @@ export function renameStyle(s: VaultscapeSettings, from: string, to: string): bo
     return found;
 }
 
+/* A picture of yours is gone: nothing uses it any more. */
+export function forgetStyle(s: VaultscapeSettings, st: string): boolean {
+    const count = () => JSON.stringify([s.bgFavorites, s.bgRules, s.bgCircadianSlots, s.bgBlendStyle, s.bgThemes]), before = count();
+    const active = s.bgStyle === st;
+    if (active) switchStyle(s, FIRST_STYLE);
+    let found = active;
+    for (const list of [s.bgSaved, s.bgParams, s.bgLooks] as Record<string, unknown>[]) {
+        if (st in list) { delete list[st]; found = true; }
+    }
+    s.bgFavorites = s.bgFavorites.filter((x) => x !== st);
+    s.bgRules = s.bgRules.filter((r) => r.style !== st);
+    for (const slot of Object.keys(s.bgCircadianSlots) as CircadianSlot[]) if (s.bgCircadianSlots[slot] === st) s.bgCircadianSlots[slot] = CIRCADIAN_DEFAULTS[slot];
+    if (s.bgBlendStyle === st) s.bgBlendStyle = "";
+    for (const t of s.bgThemes) if (t.look?.style === st || t.look?.blendStyle === st) delete t.look;
+    return found || count() !== before;
+}
+
 export function hasStyle(style: string): boolean {
     return kindOf(style) in STYLE_DEFAULTS;
 }
@@ -322,6 +345,7 @@ export function readSettings(data: unknown): VaultscapeSettings {
         bgRules: Array.isArray(saved.bgRules) ? saved.bgRules.map((r) => ({ ...r })) : [],
         bgCircadianSlots: { ...CIRCADIAN_DEFAULTS, ...(saved.bgCircadianSlots ?? {}) },
         bgTheme: readThemeStudio(saved.bgTheme),
+        bgThemes: Array.isArray(saved.bgThemes) ? saved.bgThemes.map(readOwnTheme).filter((t) => t !== null) : [],
     };
     // Migrate legacy bgContrast boolean -> bgHarmony if bgHarmony was not yet saved.
     if (saved.bgHarmony === undefined) s.bgHarmony = s.bgContrast ? "complement" : "off";
