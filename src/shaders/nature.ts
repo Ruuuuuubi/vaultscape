@@ -256,25 +256,34 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
  * each one stays visible where they overlap. Still stars twinkle. */
 export const AURORA_FIELD = `
 void field(vec2 rp, vec2 p, float px, out float g, out float a) {
-    vec2 q = rp / ref.y; float I = 0.0, up = 0.0;      // y is 0 at the top
-    // Four curtains, one behind the other. Each hangs on a line that bends slowly.
+    float y = rp.y / ref.y;                  // 0 at the top
+    float dark = 1.0, edge = 0.0;
     for (int k = 0; k < 4; k++) {
-        float fk = float(k), x = q.x * (0.80 + 0.17 * fk) + 3.7 * fk, bend = fbm(vec2(x * 1.1 + 0.016 * t, 0.022 * t + 5.1 * fk)), d = 0.80 - 0.165 * fk + 0.46 * (bend - 0.5) - q.y;
-        float ray = 0.40 + 0.60 * noise(vec2(x * 15.0 + 9.0 * bend + 0.07 * t, 0.06 * t + 9.1 * fk)); ray *= 0.70 + 0.30 * noise(vec2(x * 47.0 + 20.0 * bend - 0.05 * t, 3.3 * fk));
-        ray = mix(0.62, ray, min(kp[1], 1.4)); float part = smoothstep(0.32, 0.74, noise(vec2(x * 1.5 - 0.025 * t, 5.7 * fk + 0.017 * t)));
-        float v = smoothstep(-0.020, 0.028, d) * exp(-max(d, 0.0) / ((0.03 + 0.19 * ray) * max(kp[0], 0.05))) * ray * part * (1.0 - 0.14 * fk);
-        I += v; up += v * smoothstep(0.02, 0.24, d);
+        float fk = float(k);
+        float xs = p.x * (0.7 + 0.3 * fk) + 0.4 * fbm(vec2(p.x * 0.5 + 3.1 * fk, 0.02 * t + fk)) + 0.012 * t * (fk - 1.5);
+        float y0 = 0.86 - 0.15 * fk + 0.06 * sin(xs * (2.6 - 0.3 * fk) + 0.04 * t + 2.0 * fk) + 0.10 * (fbm(vec2(xs * 2.0 + 7.0 * fk, 0.015 * t)) - 0.5);
+        float hgt = (0.22 + 0.38 * noise(vec2(xs * 3.0, 0.03 * t + 5.0 * fk))) * (1.0 - 0.15 * fk) * kp[0];
+        float rays = 0.25 + 0.75 * pow(noise(vec2(xs * (34.0 - 5.0 * fk), 0.12 * t + 9.0 * fk)), 1.5);
+        rays = 1.0 - kp[1] * (1.0 - rays);
+        float up = y0 - y;
+        float c = up > 0.0 ? exp(-up / hgt) * (0.35 + 0.65 * rays) : exp(up / (0.010 + 0.02 * fk));
+        float fold = 0.45 + 0.55 * noise(vec2(xs * 1.4 - 0.02 * t, fk * 4.0));
+        float lit = clamp(c * fold * (1.0 - 0.18 * fk), 0.0, 1.0);
+        dark *= 1.0 - lit;
+        edge = max(edge, up > 0.0 ? exp(-up / 0.07) * fold * (1.0 - 0.2 * fk) : 0.0);
     }
-    up /= max(I, 0.001); I = 1.0 - exp(-1.5 * I * (0.55 + 0.9 * I));
-    // Fine stars. Most are faint.
+    float I = 1.0 - dark;
     float star = 0.0;
     for (int i = 0; i < 2; i++) {
-        float n = i == 0 ? 58.0 : 23.0; vec2 s = q * n, c = floor(s); float h = hash(c + float(i) * 17.3 + 3.7); if (h > 0.30) continue;
-        float b = pow(hash(c + 5.5), 5.0); vec2 o = 0.15 + 0.7 * vec2(hash(c + 11.1), hash(c + 29.3));
-        star += (1.0 - smoothstep(0.35, 1.15 + 0.9 * b, length(fract(s) - o) * ref.y / n / max(ref.y / 1000.0, 1.0))) * (0.28 + 0.80 * b) * (0.82 + 0.18 * sin(t * 1.4 + 60.0 * h));
+        float n = i == 0 ? 40.0 : 19.0;
+        vec2 sq = rp / ref.y * n, c = floor(sq);
+        float h = hash(c + float(i) * 17.3 + 3.7), b = pow(hash(c + 5.5), 2.0);
+        if (h > 0.30) continue;
+        vec2 o = 0.15 + 0.7 * vec2(hash(c + 11.1), hash(c + 29.3));
+        star += (1.0 - smoothstep(0.6, 1.5 + 1.7 * b, length(fract(sq) - o) * ref.y / n / max(ref.y / 1000.0, 1.0))) * (0.45 + 0.75 * b) * (0.80 + 0.20 * sin(t * 2.0 + 60.0 * h));
     }
-    g = 1.10 * I + kp[2] * star * (1.0 - 0.75 * I);
-    a = smoothstep(peak - 0.35, peak + 0.35, 0.38 + 0.50 * I + 0.25 * up) * smoothstep(0.0, 0.10, I);
+    g = 0.85 * I + kp[2] * star * (1.0 - I);
+    a = smoothstep(peak - 0.2, peak + 0.2, max(0.7 * I, edge));   // the accent goes up the rays
 }
 `;
 

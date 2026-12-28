@@ -455,7 +455,7 @@ void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
 }
 `;
 
-const FIREPLACE = FLAME + `
+const FIREPLACE = `
 // A wall of natural stones. x: tone of the stone, y: distance to the joint, zw: which way its edge looks.
 vec4 stones(vec2 p) {
     p += 0.010 * (vec2(fbv(p * 9.0), fbv(p * 9.0 + 5.0)) - 0.5);
@@ -466,75 +466,212 @@ vec4 stones(vec2 p) {
     vec2 e = vec2(exp(-hi.x * 110.0) - exp(-lo.x * 110.0), exp(-hi.y * 110.0) - exp(-lo.y * 110.0));
     return vec4(h3(vec2(c, r + 20.0)), d, e);
 }
-vec2 wood(vec2 p, vec2 a0, vec2 b0, float r) {
+// Natural split firewood log: x = signed distance, y = cross-section up (-1..1), z = along (0..1).
+vec3 woodSeg(vec2 p, vec2 a0, vec2 b0, float r0, float r1) {
     vec2 ab = b0 - a0, n = normalize(vec2(-ab.y, ab.x));
-    float h = clamp(dot(p - a0, ab) / dot(ab, ab), 0.0, 1.0);
-    vec2 d = p - a0 - ab * h;
-    return vec2(length(d) - r, dot(d, n) / r);
+    float len = length(ab);
+    vec2 dir = ab / max(len, 1e-4);
+    float s = dot(p - a0, dir);
+    float h = clamp(s / max(len, 1e-4), 0.0, 1.0);
+    vec2 d = p - (a0 + dir * clamp(s, 0.0, len));
+    float r = mix(r0, r1, h);
+    // Slightly squared split-log ends instead of smooth round hotdog caps.
+    float ax = abs(s - 0.5 * len) - 0.5 * len;
+    float ay = abs(dot(p - a0, n)) - r;
+    float boxD = length(max(vec2(ax, ay), 0.0)) + min(max(ax, ay), 0.0);
+    float capD = length(d) - r;
+    float sd = mix(capD, boxD, 0.58);
+    return vec3(sd, dot(p - a0, n) / max(r, 1e-4), h);
+}
+// Soft yet well-defined wood flame tongue: x = translucent outer flame, y = luminous amber body, z = incandescent foot.
+vec3 hearthFlame(vec2 p, float T, float seed) {
+    if (p.y < -0.22 || p.y > 1.55 || abs(p.x) > 2.15) return vec3(0.0);
+    float lift = max(p.y, 0.0);
+    // Rising buoyant curl: steady at the foot, gracefully undulating into slender curling tips.
+    float sw1 = vn(vec2(p.x * 1.55 + seed, lift * 1.35 - 0.92 * T)) - 0.5;
+    float sw2 = vn(vec2(p.x * 3.40 + seed * 1.9 + 5.1, lift * 2.75 - 1.72 * T)) - 0.5;
+    float lean = 0.09 * sin(0.65 * T + seed * 2.1) * lift * lift;
+    float x = p.x + lean + (0.34 * sw1 + 0.19 * sw2) * smoothstep(0.0, 0.72, lift);
+    // Smooth natural taper from wide base into thin licking tips.
+    float width = mix(0.92, 0.22, smoothstep(0.04, 1.08, lift));
+    float xn = x / max(width, 0.14);
+    // Rising turbulent tongues that split the upper silhouette into delicate thin wisps.
+    float lick1 = vn(vec2(x * 3.2 + seed * 1.7, 0.48 * T + seed - lift * 0.65));
+    float lick2 = vn(vec2(x * 6.8 + 4.3, 0.92 * T - lift * 1.35));
+    float hLim = (0.58 + 0.68 * lick1 + 0.28 * lick2) * exp(-0.72 * x * x);
+    float ny = lift / max(hLim, 0.06);
+    float flk = vn(vec2(x * 4.8 + seed, lift * 2.6 - 1.95 * T)) * 0.65 + vn(vec2(x * 9.5 + 2.7, lift * 4.8 - 2.9 * T)) * 0.35;
+    // Teardrop density field: smooth luminous edge (never hard-cut, never blurry fog).
+    float dens = (1.0 - ny) - 0.52 * xn * xn + 0.54 * (flk - 0.47) * smoothstep(0.08, 0.82, ny);
+    // Smooth curved foot & zero-at-boundary side fade (eliminates any box cutoff!).
+    float foot = smoothstep(-0.08, 0.11, p.y - 0.08 * p.x * p.x);
+    float side = smoothstep(1.90, 0.55, abs(p.x)) * exp(-0.35 * x * x);
+    float veil = smoothstep(-0.08, 0.24, dens) * foot * side;
+    float body = smoothstep(0.10, 0.48, dens) * foot * side;
+    float footCore = smoothstep(0.20, 0.80, dens) * exp(-4.3 * lift) * exp(-1.65 * xn * xn) * smoothstep(-0.05, 0.06, p.y) * side;
+    return vec3(veil, body, footCore);
 }
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    float u = 1.0 / ref.y, wd = ref.x / ref.y, T = 0.75 * t, ws = sqrt(kp[2]);
+    float u = 1.0 / ref.y, wd = ref.x / ref.y, T = 0.72 * t, ws = sqrt(kp[2]);
     vec2 q = vec2(rp.x / ref.y - kp[0] * wd, 0.885 - rp.y / ref.y);      // 0 is the bed of the fire, y goes up
-    float OW = 0.335 * mix(1.0, ws, 0.8), OH = 0.43, flick = 0.88 + 0.12 * vn(vec2(2.6 * T, 2.0)) + 0.05 * sin(5.0 * T) * vn(vec2(T, 6.0));
+    float OW = 0.335 * mix(1.0, ws, 0.8), OH = 0.43;
+    float flick = 0.90 + 0.075 * vn(vec2(1.8 * T, 2.0)) + 0.032 * sin(3.5 * T) * vn(vec2(0.8 * T, 6.0));
     float room = kp[4] * flick;
-    // The opening has a low arch.
-    float arch = OH - 0.085 * pow2(q.x / OW), inO = smoothstep(u, -u, max(abs(q.x) - OW, q.y - arch)) * step(-0.03, q.y);
+    // The opening has a low stone arch.
+    float arch = OH - 0.085 * pow2(q.x / OW), inO = smoothstep(u, -u, max(abs(q.x) - OW, q.y - arch)) * step(-0.032, q.y);
     vec2 toF = vec2(0.0, 0.10) - q; float df = length(toF * vec2(1.0, 0.9)); toF /= max(length(toF), 0.001);
 
-    // The wall round it. The fire lights the edges of the stones that look at it.
-    float ring = max(abs(q.x) - OW, q.y - arch), wallL = room * (exp(-4.2 * max(ring, 0.0)) * 0.62 + 0.14 * exp(-1.6 * df));
+    // The stone wall round it. Firelight warms the inner stone edges facing the hearth.
+    float ring = max(abs(q.x) - OW, q.y - arch), wallL = room * (exp(-4.0 * max(ring, 0.0)) * 0.62 + 0.15 * exp(-1.55 * df));
     vec4 s4 = stones(q + vec2(0.05, 0.03)); float jt = smoothstep(0.001, 0.010, s4.y), rough = fbv(q * 34.0);
-    float vs = smoothstep(0.075, 0.066, q.y - arch) * step(arch, q.y) * step(abs(q.x), OW);                    // the arch stones
-    float an = q.x / OW, key = abs(fract(an * 4.5 + 0.5) - 0.5) * OW / 4.5; if (vs > 0.5) { jt = smoothstep(0.001, 0.007, min(key, min(ring, 0.071 - ring) + 0.002)); s4 = vec4(h3(vec2(floor(an * 4.5 + 0.5), 9.0)), 0.0, 0.0, 0.0); }
+    float vs = smoothstep(0.075, 0.066, q.y - arch) * step(arch, q.y) * step(abs(q.x), OW);
+    float an = q.x / OW, key = abs(fract(an * 4.5 + 0.5) - 0.5) * OW / 4.5;
+    if (vs > 0.5) { jt = smoothstep(0.001, 0.007, min(key, min(ring, 0.071 - ring) + 0.002)); s4 = vec4(h3(vec2(floor(an * 4.5 + 0.5), 9.0)), 0.0, 0.0, 0.0); }
     float face2 = (0.55 + 0.45 * s4.x) * (0.55 + 0.9 * rough) * mix(0.25, 1.0, jt) + 0.55 * max(dot(s4.zw, toF), 0.0) * jt - 0.25 * max(-dot(s4.zw, toF), 0.0);
-    g = 0.035 + 0.030 * jt * (0.5 + s4.x) * rough + 0.80 * wallL * max(face2, 0.0); a = 0.30 + 0.75 * min(1.0, 2.0 * wallL); ink = 0.45 * (1.0 - min(1.0, 2.2 * wallL)) * (1.4 - 0.4 * jt);
-    // The wooden shelf above the fire. Its lower side is lit.
+    g = 0.032 + 0.028 * jt * (0.5 + s4.x) * rough + 0.78 * wallL * max(face2, 0.0);
+    a = 0.28 + 0.72 * min(1.0, 1.9 * wallL);
+    ink = 0.44 * (1.0 - min(1.0, 2.2 * wallL)) * (1.38 - 0.38 * jt);
+    // Wooden mantel shelf above the arch, warmly under-lit by the fire.
     float my = q.y - OH - 0.105, ml = smoothstep(u, -u, max(abs(my) - 0.030, abs(q.x) - OW - 0.17)), gr = fbv(vec2(q.x * 3.0, q.y * 90.0));
     float under = exp(-pow2(q.x / (1.1 * OW))) * smoothstep(0.030, -0.030, my);
-    g = mix(g, 0.045 + 0.05 * gr + room * (0.06 + 0.42 * under * (0.5 + 0.8 * gr) + 0.40 * under * smoothstep(-0.020, -0.028, my)), ml); a = mix(a, 0.55 + 0.4 * under, ml); ink = mix(ink, 0.40 * (1.0 - under), ml);
-    g *= 1.0 - 0.60 * smoothstep(-0.10, -0.030, my) * (1.0 - ml) * smoothstep(-0.028, -0.034, my) * smoothstep(OW + 0.19, OW + 0.12, abs(q.x));
+    g = mix(g, 0.042 + 0.048 * gr + room * (0.06 + 0.42 * under * (0.5 + 0.8 * gr) + 0.38 * under * smoothstep(-0.020, -0.028, my)), ml);
+    a = mix(a, 0.52 + 0.42 * under, ml);
+    ink = mix(ink, 0.40 * (1.0 - under), ml);
+    g *= 1.0 - 0.58 * smoothstep(-0.10, -0.030, my) * (1.0 - ml) * smoothstep(-0.028, -0.034, my) * smoothstep(OW + 0.19, OW + 0.12, abs(q.x));
 
-    // Inside: old bricks with soot, bright low down and dark at the top.
+    // Inside the firebox: dark sooty bricks softly lit from the hearth bed below.
     float fire = kp[4] * flick;
+    float W = min(0.215 * kp[2], 0.82 * OW), H = 0.335 * kp[1];
     if (inO > 0.0) {
-        vec2 bq = q / vec2(0.094, 0.036); bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bf = fract(bq), bj = min(bf, 1.0 - bf) * vec2(0.094, 0.036); float mort = smoothstep(0.0008, 0.0040, min(bj.x, bj.y)), bt = h3(floor(bq));
-        float sidew = smoothstep(0.75 * OW, 0.79 * OW, abs(q.x)), lit = fire * exp(-pow2(q.x / (0.72 * OW))) * exp(-3.8 * max(q.y - 0.02, 0.0)), soot = 0.45 + 0.75 * fbv(q * vec2(7.0, 5.0) + 3.0);
-        lit = mix(lit, 0.45 * fire * exp(-4.6 * max(q.y - 0.02, 0.0)) * smoothstep(1.05 * OW, 0.75 * OW, abs(q.x)) + 0.02, sidew);
-        float G = 0.012 + 0.72 * lit * mix(0.35, 0.75 + 0.5 * bt, mort) * soot, edge = smoothstep(0.03, 0.0, -ring);
-        g = mix(g, G * (1.0 - 0.6 * edge), inO); a = mix(a, min(1.0, 0.4 + 1.6 * lit), inO); ink = mix(ink, 0.85 * (1.0 - min(1.0, 2.4 * lit)), inO); lamp = 0.30 * lit * lit * inO;
+        vec2 bq = q / vec2(0.094, 0.036); bq.x += 0.5 * mod(floor(bq.y), 2.0);
+        vec2 bf = fract(bq), bj = min(bf, 1.0 - bf) * vec2(0.094, 0.036);
+        float mort = smoothstep(0.0008, 0.0040, min(bj.x, bj.y)), bt = h3(floor(bq));
+        float sidew = smoothstep(0.76 * OW, 0.80 * OW, abs(q.x));
+        float lit = fire * exp(-pow2(q.x / (0.74 * OW))) * exp(-3.5 * max(q.y - 0.02, 0.0));
+        float soot = 0.46 + 0.72 * fbv(q * vec2(7.0, 5.0) + 3.0);
+        lit = mix(lit, 0.45 * fire * exp(-4.5 * max(q.y - 0.02, 0.0)) * smoothstep(1.05 * OW, 0.76 * OW, abs(q.x)) + 0.02, sidew);
+        float G = 0.012 + 0.70 * lit * mix(0.35, 0.75 + 0.5 * bt, mort) * soot;
+        float edge = smoothstep(0.032, 0.0, -ring);
+        g = mix(g, G * (1.0 - 0.58 * edge), inO);
+        a = mix(a, min(1.0, 0.38 + 1.45 * lit), inO);
+        ink = mix(ink, 0.84 * (1.0 - min(1.0, 2.2 * lit)), inO);
+        lamp = 0.28 * lit * lit * inO;
     }
-    // The hearth stone in front takes the light.
-    float fy = -0.03 - q.y, fl2 = smoothstep(-u, u, fy) * smoothstep(OW + 0.215, OW + 0.21, abs(q.x) - 0.25 * max(fy, 0.0)), lip = smoothstep(u, -u, fy - 0.062);
-    float fs = fire * exp(-pow2(q.x / (0.95 * OW))) * exp(-9.0 * max(fy, 0.0)); float slab = fbv(vec2(q.x * 16.0, q.y * 60.0));
-    g = mix(g, mix(0.035 + 0.10 * fs, 0.05 + 0.60 * fs * (0.6 + 0.7 * slab), lip), fl2); a = mix(a, min(1.0, 0.35 + 1.4 * fs), fl2); ink = mix(ink, 0.45 * (1.0 - min(1.0, 2.5 * fs)), fl2);
-    float dk = smoothstep(-u, u, fy) * (1.0 - fl2); g = mix(g, 0.03 + 0.10 * fs, dk); ink = mix(ink, 0.5, dk);
 
-    // Logs behind, the flame, then logs in front.
-    float W = 0.215 * kp[2]; W = min(W, 0.62 * OW * 1.35); float H = 0.300 * kp[1];
-    vec2 fp = vec2(q.x / W, (q.y - 0.045) / H); vec2 f1 = flameAt(fp * vec2(1.10, 1.0), T), f2 = flameAt(fp * vec2(1.35, 1.35) + vec2(0.25, 0.0), T * 1.13 + 7.0);
-    float body = max(f1.x, 0.0), core = max(f1.y, 0.75 * f2.y); wh = 0.80;
-    for (int i = 0; i < 5; i++) {
-        if (i == 2) { g = mix(g, 0.75, body); a = mix(a, 1.0, body); lamp = mix(lamp, 0.42 + 0.56 * core * core, body); ink *= 1.0 - body; }
-        vec2 a0 = i == 0 ? vec2(-1.05, 0.12) : i == 1 ? vec2(-0.55, 0.16) : i == 2 ? vec2(-1.15, 0.045) : i == 3 ? vec2(-0.90, 0.175) : vec2(1.02, 0.185);
-        vec2 b0 = i == 0 ? vec2(0.70, 0.07) : i == 1 ? vec2(1.00, 0.10) : i == 2 ? vec2(1.10, 0.050) : i == 3 ? vec2(0.55, 0.085) : vec2(-0.30, 0.095);
-        float r = 0.030 - 0.002 * float(i); vec2 l = wood(q, a0 * vec2(W, 1.0), b0 * vec2(W, 1.0), r);
-        float bark = fbv(vec2(q.x * 34.0 + 9.0 * float(i), q.y * 95.0)), m = smoothstep(u, -u, l.x + 0.005 * (bark - 0.5));
-        if (m <= 0.0) continue;
-        float along = q.x / W, up2 = clamp(l.y, -1.0, 1.0), z = sqrt(1.0 - up2 * up2);
-        // Charred squares with fire in the cracks.
-        vec2 cq = vec2(q.x * 30.0, l.y * 1.1 + 7.0 * float(i)); float crack = max(smoothstep(0.050, 0.0, abs(fbv(cq) - 0.50)), smoothstep(0.60, 0.80, fbv(cq * 1.7 + 4.0))), heat = smoothstep(1.05, 0.25, abs(along)) * (0.55 + 0.45 * sin(0.7 * T + 14.0 * vn(vec2(q.x * 9.0, float(i)))));
-        float top2 = smoothstep(0.2, 0.95, abs(up2)) * smoothstep(1.4, 0.3, abs(along)), G = 0.035 + 0.13 * bark * z + 0.50 * fire * top2 * (0.4 + bark) + 0.62 * crack * heat;
-        g = mix(g, G, m); a = mix(a, min(1.0, 0.35 + top2 + crack * heat), m); lamp = mix(lamp, 0.62 * crack * heat * heat, m); ink = mix(ink, 0.75 * (1.0 - min(1.0, 2.2 * G)), m);
-    }
-    // Low flames in front of the wood, and the glowing bed.
-    vec2 f3 = flameAt(fp * vec2(1.25, 2.6) + vec2(-0.2, 0.0), T * 1.21 + 19.0); float lick = min(1.0, f3.x) * 0.80; g = mix(g, 0.72, lick); a = mix(a, 1.0, lick); lamp = mix(lamp, 0.45 + 0.45 * f3.y, lick); ink *= 1.0 - lick;
-    float bw = abs(q.x) / (1.25 * W), pile = 0.028 * (1.0 - bw * bw) + 0.012 * fbv(vec2(q.x * 26.0, 1.0)), bed = smoothstep(u * 2.0, -u * 2.0, q.y + 0.022 - pile) * smoothstep(1.02, 0.92, bw) * smoothstep(-0.034, -0.028, q.y);
-    vec2 cc = q * vec2(58.0, 74.0) + 2.0 * vec2(fbv(q * 30.0), fbv(q * 30.0 + 4.0)); float lump = vn(cc), coal = (0.38 + 0.62 * smoothstep(0.85, 0.12, lump)) * (0.55 + 0.45 * vn(vec2(cc.x * 0.3, 0.35 * T))) * smoothstep(1.0, 0.35, bw);
-    g = mix(g, 0.04 + 0.80 * coal * flick, bed); a = mix(a, min(1.0, 0.5 + coal), bed); lamp = mix(lamp, 0.70 * coal * (0.35 + 0.65 * coal), bed); ink = mix(ink, 0.75 * (1.0 - min(1.0, 2.4 * coal)), bed);
-    // Sparks.
-    for (int L = 0; L < 2; L++) {
-        float fl = float(L), n = 11.0 + 6.0 * fl; vec2 s = vec2(q.x + 0.03 * sin(9.0 * q.y - 0.9 * T + 2.0 * fl), q.y - (0.17 + 0.07 * fl) * T) * n, id = floor(s); float h = h3(id + 17.0 * fl);
-        if (h < 0.20 * kp[3]) { vec2 o = fract(s) - 0.25 - 0.5 * vec2(h3(id + 2.0), h3(id + 6.0)); float m = exp(-dot(o, o * vec2(1.0, 0.35)) * 1100.0) * exp(-1.2 * pow2(q.x / W)) * smoothstep(0.05, 0.20, q.y) * smoothstep(OH + 0.02, 0.6 * OH, q.y) * (0.5 + 0.5 * sin(3.0 * T + 50.0 * h)); g += 0.9 * m; a = max(a, m); lamp = max(lamp, 0.8 * m); ink *= 1.0 - min(1.0, m); }
+    // Hearth stone slab in front catching soft warm firelight.
+    float fy = -0.032 - q.y, fl2 = smoothstep(-u, u, fy) * smoothstep(OW + 0.215, OW + 0.21, abs(q.x) - 0.25 * max(fy, 0.0)), lip = smoothstep(u, -u, fy - 0.062);
+    float fs = fire * exp(-pow2(q.x / (0.92 * OW))) * exp(-8.5 * max(fy, 0.0)); float slab = fbv(vec2(q.x * 16.0, q.y * 60.0));
+    g = mix(g, mix(0.032 + 0.10 * fs, 0.048 + 0.56 * fs * (0.6 + 0.7 * slab), lip), fl2);
+    a = mix(a, min(1.0, 0.35 + 1.35 * fs), fl2);
+    lamp = max(lamp, 0.22 * fs * fl2 * lip);
+    ink = mix(ink, 0.46 * (1.0 - min(1.0, 2.4 * fs)), fl2);
+    float dk = smoothstep(-u, u, fy) * (1.0 - fl2); g = mix(g, 0.028 + 0.09 * fs, dk); ink = mix(ink, 0.50, dk);
+
+    // Inside the firebox: slow-breathing ember bed, natural low-stacked split logs,
+    // slender layered flames with bright incandescent foot and wispy tips, and drifting sparks.
+    wh = 0.82;
+    if (inO > 0.01) {
+        // 1) Rich mounded bed of slowly breathing glowing embers & dark charcoal ash.
+        float bw = abs(q.x) / (1.16 * W);
+        float mound = 0.054 * max(1.0 - bw * bw, 0.0) + 0.014 * vn(vec2(q.x * 19.0 + 2.0, 3.1));
+        float bed = smoothstep(u * 2.5, -u * 2.5, q.y - mound) * smoothstep(1.04, 0.86, bw) * smoothstep(-0.034, -0.026, q.y) * inO;
+        if (bed > 0.001) {
+            vec2 cc = q * vec2(40.0, 52.0) + 1.4 * vec2(vn(q * 20.0), vn(q * 20.0 + 4.3));
+            float lump = vn(cc) * 0.62 + 0.38 * vn(cc * 2.2 + 3.7);
+            // Slow rolling draft breathing across the coals over ~20 seconds.
+            float breath = 0.46 + 0.34 * sin(0.16 * T + q.x * 6.0 + 3.8 * vn(vec2(q.x * 4.5, 1.4))) + 0.20 * sin(0.10 * T - q.x * 4.2 + 1.9);
+            float coalCore = smoothstep(0.74, 0.14, lump) * smoothstep(1.02, 0.16, bw);
+            float emberGlow = (0.22 + 0.78 * coalCore) * breath * (0.84 + 0.16 * flick);
+            float bedG = 0.035 + 0.84 * emberGlow;
+            g = mix(g, bedG, bed);
+            a = mix(a, min(1.0, 0.62 + 0.88 * emberGlow), bed);
+            lamp = mix(lamp, clamp(0.78 * emberGlow * (0.35 + 0.65 * coalCore), 0.0, 0.90), bed);
+            hot = mix(hot, 0.30 * coalCore * coalCore * coalCore * breath, bed);
+            ink = mix(ink, 0.80 * (1.0 - min(1.0, 2.4 * emberGlow)), bed);
+        }
+
+        // 2) Distinct rising flame plumes behind the front logs (tall slender central tongue + dancing flanks).
+        vec2 fp = vec2(q.x / W, (q.y - 0.036) / H);
+        vec3 flCenter = hearthFlame((fp - vec2(0.04, 0.0)) * vec2(1.42, 0.94), T, 2.1);
+        vec3 flLeft = hearthFlame((fp - vec2(-0.38, -0.01)) * vec2(1.92, 1.24), T * 1.07 + 4.7, 8.7);
+        vec3 flRight = hearthFlame((fp - vec2(0.36, -0.02)) * vec2(1.88, 1.32), T * 0.93 + 9.4, 14.3);
+        float bVeil = clamp(flCenter.x + 0.82 * flLeft.x + 0.78 * flRight.x, 0.0, 1.0) * inO;
+        float bBody = clamp(flCenter.y + 0.76 * flLeft.y + 0.72 * flRight.y, 0.0, 1.0) * inO;
+        float bCore = clamp(flCenter.z + 0.60 * flLeft.z + 0.55 * flRight.z, 0.0, 1.0) * inO;
+
+        // 3) Natural low-stacked split oak firewood: grounded in the coals, clearly legible in front of the fire.
+        for (int i = 0; i < 4; i++) {
+            if (i == 1) {
+                // True thermal flame gradient: incandescent gold-white foot -> rich fiery amber mid -> soft orange tips.
+                float tipDim = smoothstep(1.18, 0.06, fp.y);
+                float fLum = 0.24 * bVeil * (0.38 + 0.62 * tipDim) + 0.44 * bBody * (0.65 + 0.35 * tipDim) + 0.32 * bCore;
+                float fLamp = clamp(0.24 * bVeil * tipDim + 0.44 * bBody * (0.45 + 0.55 * tipDim) + 0.52 * bCore, 0.0, 0.96);
+                float fMask = clamp(0.88 * bVeil + 0.45 * bBody, 0.0, 0.96);
+                g = mix(g, max(g, fLum), fMask);
+                a = mix(a, min(1.0, 0.78 * bVeil + 0.95 * bBody), fMask);
+                lamp = max(lamp, fLamp);
+                hot = max(hot, clamp(0.84 * bCore * bCore + 0.14 * bCore + 0.06 * bBody * bBody * tipDim, 0.0, 0.90));
+                ink *= 1.0 - clamp(0.86 * bVeil + 0.30 * bBody, 0.0, 1.0);
+            }
+            // Grounded asymmetric hearth stack: thick back log, two staggered low front logs, one casual angled left split.
+            vec2 a0 = i == 0 ? vec2(-0.90, 0.072) : i == 1 ? vec2(-0.98, 0.024) : i == 2 ? vec2(-0.08, 0.022) : vec2(-0.76, 0.044);
+            vec2 b0 = i == 0 ? vec2(0.84, 0.092)  : i == 1 ? vec2(0.16, 0.044)  : i == 2 ? vec2(0.95, 0.056)  : vec2(-0.20, 0.118);
+            float r0 = i == 0 ? 0.036 : i == 1 ? 0.030 : i == 2 ? 0.028 : 0.020;
+            float r1 = i == 0 ? 0.030 : i == 1 ? 0.025 : i == 2 ? 0.024 : 0.016;
+            vec3 lg = woodSeg(q, a0 * vec2(W, 1.0), b0 * vec2(W, 1.0), r0, r1);
+            float bark = vn(vec2(q.x * 36.0 + 7.3 * float(i), q.y * 88.0)) * 0.65 + 0.35 * vn(vec2(q.x * 84.0, q.y * 190.0 + float(i)));
+            float m = smoothstep(u, -u, lg.x + 0.0045 * (bark - 0.5)) * inO;
+            if (m <= 0.001) continue;
+            float along = q.x / W;
+            float ny = clamp(lg.y, -1.0, 1.0);
+            float nz = sqrt(max(1.0 - ny * ny, 0.0));
+            // Slow-glowing alligator-charred ember crevices concentrated along the hot underside and inner fire face.
+            vec2 cq = vec2(q.x * 32.0 + 3.1 * float(i), ny * 3.0 + 5.0 * float(i));
+            float charNet = smoothstep(0.10, 0.0, abs(vn(cq) - 0.50)) * smoothstep(0.28, 0.72, vn(cq * 2.1 + 2.1));
+            float slowPulse = 0.45 + 0.55 * sin(0.16 * T + 5.2 * vn(vec2(q.x * 6.0, float(i) + 1.3)));
+            float hotSide = smoothstep(0.22, -0.78, ny) * smoothstep(0.88, 0.08, abs(along));
+            float charGlow = charNet * hotSide * slowPulse;
+            // Warm glow wrapping smoothly onto the underside (from coals) and grazed top rim facing the flames.
+            float coalUnder = smoothstep(-0.08, -0.96, ny) * smoothstep(0.95, 0.12, abs(along)) * 0.68;
+            float fireRim = smoothstep(0.45, 0.98, ny) * smoothstep(0.92, 0.14, abs(along)) * 0.40 * fire;
+            float logG = 0.024 + 0.072 * bark * nz + 0.34 * coalUnder + 0.34 * fireRim * (0.5 + 0.5 * bark) + 0.58 * charGlow;
+            float logLamp = clamp(0.42 * coalUnder + 0.28 * fireRim + 0.72 * charGlow, 0.0, 0.86);
+            g = mix(g, logG, m);
+            a = mix(a, min(1.0, 0.30 + 0.78 * coalUnder + 0.72 * fireRim + 0.95 * charGlow), m);
+            lamp = mix(lamp, logLamp, m);
+            hot = mix(hot, 0.18 * charGlow * charGlow, m);
+            ink = mix(ink, 0.88 * (1.0 - min(1.0, 2.0 * logG)), m);
+        }
+
+        // 4) Slender translucent front flame licks curling out from the narrow crevice between the front logs.
+        vec3 flLick1 = hearthFlame((fp - vec2(0.06, 0.015)) * vec2(3.15, 1.85), T * 1.15 + 17.0, 21.4);
+        vec3 flLick2 = hearthFlame((fp - vec2(-0.30, 0.020)) * vec2(3.45, 2.15), T * 1.24 + 29.0, 33.1);
+        float fVeil = clamp(0.72 * flLick1.x + 0.56 * flLick2.x, 0.0, 1.0) * inO;
+        float fBody = clamp(0.68 * flLick1.y + 0.52 * flLick2.y, 0.0, 1.0) * inO;
+        float fCore = clamp(0.65 * flLick1.z + 0.50 * flLick2.z, 0.0, 1.0) * inO;
+        float fGlow = 0.20 * fVeil + 0.38 * fBody + 0.24 * fCore;
+        g = clamp(g + fGlow * (1.0 - 0.55 * g), 0.0, 0.94);
+        a = max(a, clamp(0.62 * fVeil + 0.92 * fBody, 0.0, 1.0));
+        lamp = max(lamp, clamp(0.24 * fVeil + 0.44 * fBody + 0.42 * fCore, 0.0, 0.92));
+        hot = max(hot, clamp(0.62 * fCore * fCore + 0.12 * fCore, 0.0, 0.78));
+        ink *= 1.0 - clamp(0.68 * fVeil + 0.40 * fBody, 0.0, 0.95);
+
+        // 5) Delicate golden sparks drifting lazily upward inside the dark brick hearth.
+        if (kp[3] > 0.01) {
+            for (int L = 0; L < 2; L++) {
+                float fl = float(L), n = 10.5 + 5.5 * fl;
+                vec2 s = vec2(q.x + 0.032 * sin(8.0 * q.y - 0.75 * T + 2.1 * fl), q.y - (0.14 + 0.055 * fl) * T) * n;
+                vec2 id = floor(s);
+                float h = h3(id + 17.0 * fl);
+                if (h < 0.20 * kp[3]) {
+                    vec2 o = fract(s) - 0.25 - 0.5 * vec2(h3(id + 2.0), h3(id + 6.0));
+                    float fade = smoothstep(0.05, 0.18, q.y) * smoothstep(OH - 0.01, 0.52 * OH, q.y) * exp(-1.25 * pow2(q.x / W));
+                    float tw = 0.45 + 0.55 * sin(2.4 * T + 50.0 * h);
+                    float sp = exp(-dot(o, o * vec2(1.0, 0.40)) * 1250.0) * fade * tw * inO;
+                    g += 0.85 * sp; a = max(a, sp); lamp = max(lamp, 0.85 * sp); hot = max(hot, 0.55 * sp); ink *= 1.0 - min(1.0, sp);
+                }
+            }
+        }
     }
     a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
 }

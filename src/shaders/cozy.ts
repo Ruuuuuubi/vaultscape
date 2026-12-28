@@ -1,64 +1,164 @@
 /* Warm places at night. */
 
 
-/* Candlelight: a tranquil wax candle breathing softly with warm concentric glow. */
+/* Candlelight: a sculpted beeswax pillar with a recessed molten wax cup,
+ * curved glowing wick, luminous teardrop flame and seamless warm ambient glow. */
 export const CANDLE_FIELD = `
 void field(vec2 rp, vec2 p0, float px, out float g, out float a) {
-    vec2 q = obj(rp, kp[0], kp[1], 0.0) / max(kp[2], 0.08);
-    float u = 1.0 / (max(kp[2], 0.08) * unit());
+    float sc = max(kp[2], 0.08);
+    vec2 q = obj(rp, kp[0], kp[1], 0.0) / sc;
+    float u = 1.0 / (sc * unit());
+    float lightPage = step(0.5, dot(base, vec3(0.3333)));
     float T = t;
-    float sway = kp[5] * 0.065 * (sin(T * 1.9) + 0.45 * sin(T * 4.3 + 1.2));
-    float breath = 1.0 + 0.04 * sin(T * 1.4) + 0.025 * sin(T * 3.7);
-    float fh = kp[3] * 0.52 * breath;
 
-    // Warm concentric halo filling the dark room.
-    vec2 fc = vec2(sway * 0.5, 0.34 * fh);
+    // Slow, calm draft sway & gentle flame breathing (steady like a quiet room).
+    float sway = kp[5] * 0.044 * (sin(T * 0.74) + 0.36 * sin(T * 1.52 + 1.3));
+    float breath = 1.0 + 0.026 * sin(T * 0.85) + 0.014 * sin(T * 1.92 + 0.8);
+    float fh = max(kp[3], 0.12) * 0.48 * breath;
+
+    // Seamless warm candlelight halo filling the dark room (zero bounding-box cuts!).
+    vec2 fc = vec2(sway * 0.50, 0.08 + 0.38 * fh);
     float rd = length(q - fc);
-    float halo = kp[4] * (0.58 * exp(-rd * 1.35) + 0.28 * exp(-rd * 0.45));
-    float haze = 0.92 + 0.16 * fbv(q * 0.9 + vec2(0.0, -0.05 * T));
-    g = 0.02 + halo * haze;
-    a = clamp(0.85 * halo, 0.0, 1.0);
-    ink = 0.55 * (1.0 - clamp(halo * 1.4, 0.0, 1.0));
-    hot = 0.18 * exp(-rd * 3.2) * kp[4];
+    float glowK = kp[4];
+    float nearHalo = exp(-rd * 2.85) * 0.58 + exp(-rd * 7.2) * 0.36;
+    float roomGlow = exp(-rd * 1.18) * 0.34 + exp(-rd * 0.48) * 0.08;
+    // Soft seamless flame radiance evaluated everywhere (no fy-clipped edges or apex whiskers!).
+    vec2 dfRad = vec2((q.x - sway * 0.42) * 2.2, (q.y - (0.056 + 0.42 * fh)) * 1.45 / max(fh, 0.15));
+    float flameBloom = exp(-length(dfRad) * 2.55) * 0.34 * glowK;
+    float halo = glowK * (nearHalo + roomGlow * (1.0 - 0.76 * lightPage));
+    // Soft warm light falloff in dark mode; pure crisp white page with intimate golden bloom in light mode.
+    float sg = mix(0.018 + halo * 0.76 + flameBloom * 0.42, 0.006 + glowK * nearHalo * 0.035, lightPage);
+    float sa = mix(clamp(0.42 * halo, 0.0, 0.80), 0.04 * nearHalo, lightPage);
+    float slamp = clamp(glowK * (nearHalo * mix(0.84, 0.52, lightPage) + pow(roomGlow, 1.38) * mix(0.54, 0.05, lightPage)) + flameBloom * mix(0.62, 0.34, lightPage), 0.0, 0.96);
+    float sh = (1.0 - lightPage) * clamp((0.22 * exp(-rd * 4.6) + 0.20 * flameBloom) * glowK, 0.0, 0.46);
+    float sk = (1.0 - lightPage) * clamp(0.46 * (1.0 - clamp(halo * 1.55, 0.0, 1.0)), 0.0, 0.56);
 
-    // Wax pillar below the wick (y < 0).
-    float cw = 0.21;
-    float rimY = -0.02 - 0.028 * cos(clamp(q.x / cw, -1.0, 1.0) * 3.14159);
-    float inWax = smoothstep(u, -u, abs(q.x) - cw) * smoothstep(rimY + u, rimY - u, q.y);
-    if (inWax > 0.0) {
-        float nx = clamp(q.x / cw, -1.0, 1.0);
-        float cyl = sqrt(max(1.0 - nx * nx, 0.0));
-        float sub = exp(-(rimY - q.y) * 2.8) * kp[6];
-        float drip = smoothstep(0.72, 0.92, vn(vec2(q.x * 16.0, q.y * 4.0))) * exp(-(rimY - q.y) * 4.0);
-        float waxLum = (0.06 + 0.16 * cyl) + sub * (0.35 + 0.45 * cyl + 0.12 * drip);
-        g = mix(g, waxLum, inWax);
-        a = mix(a, clamp(0.25 + 0.75 * sub, 0.0, 1.0), inWax);
-        hot = mix(hot, 0.22 * sub * sub * cyl, inWax);
-        ink = mix(ink, 0.65 * (1.0 - sub) * (1.0 - 0.5 * cyl), inWax);
+    // Sculpted 3D beeswax pillar (y <= rim) with slightly softened top shoulders & organic melted lip.
+    float cw = 0.215;
+    float nxRaw = q.x / cw;
+    float nx = clamp(nxRaw, -1.0, 1.0);
+    // Natural slightly asymmetrical hand-burned rim profile (low melted dip on left-center, fuller rim sides).
+    float rimDip = -0.024 + 0.022 * pow(abs(nx), 1.7) + 0.009 * sin(nx * 3.8 + 0.7) * (1.0 - 0.5 * nx * nx);
+    // Soft rounded chamfer on top outer candle corners so edges look like soft wax, never cut sheet metal.
+    float cornerDrop = 0.018 * pow(max(abs(nx) - 0.72, 0.0) / 0.28, 2.2);
+    float frontRimY = rimDip - cornerDrop;
+    // Recessed back wall of the 3D elliptical melted wax cup visible just behind the wick.
+    float cupCy = -0.012;
+    float cupRy = 0.044;
+    float backRimY = cupCy + cupRy * sqrt(max(1.0 - nx * nx * 0.96, 0.0)) * (0.94 + 0.06 * sin(nx * 5.0));
+
+    float sideMask = smoothstep(cw + 1.3 * u, cw - 1.3 * u, abs(q.x));
+    float inBody = sideMask * smoothstep(frontRimY + 1.3 * u, frontRimY - 1.3 * u, q.y);
+    float inCup = smoothstep(cw * 0.98 + 1.2 * u, cw * 0.94 - 1.2 * u, abs(q.x))
+                * smoothstep(backRimY + 1.3 * u, backRimY - 1.3 * u, q.y)
+                * smoothstep(frontRimY - 1.5 * u, frontRimY + 1.5 * u, q.y);
+
+    // Subtle frozen wax rivulets rolling softly down the outer beeswax cylinder.
+    float dBelow = max(frontRimY - q.y, 0.0);
+    float cyl = sqrt(max(1.0 - nx * nx, 0.0));
+    float subK = kp[6];
+
+    if (inCup > 0.001) {
+        // Interior glowing molten wax well cradling the wick: incandescent golden center, raised pale back rim.
+        float wellDist = length(vec2(q.x * 1.15, (q.y - (cupCy + 0.004)) * 3.4));
+        float poolGlow = exp(-wellDist * 4.5) * (0.62 + 0.38 * subK);
+        float backLip = smoothstep(0.016, 0.0, abs(q.y - backRimY)) * (0.55 + 0.45 * cyl);
+        float cupDarkG = 0.14 + 0.44 * poolGlow + 0.22 * backLip * (0.4 + 0.6 * subK);
+        float cupLightG = 0.18 + 0.12 * (1.0 - cyl) - 0.10 * poolGlow;
+        sg = mix(sg, mix(cupDarkG, max(cupLightG, 0.06), lightPage), inCup);
+        sa = mix(sa, mix(0.28, 0.12, lightPage), inCup);
+        slamp = mix(slamp, clamp(0.45 + 0.52 * poolGlow + 0.18 * backLip, 0.0, 0.96) * (0.55 + 0.45 * glowK), inCup);
+        sh = mix(sh, (1.0 - lightPage) * (0.34 * poolGlow + 0.14 * backLip), inCup);
+        sk = mix(sk, mix(0.28 * (1.0 - poolGlow), 0.16, lightPage), inCup);
     }
-    // Thin dark wick.
-    float wickX = q.x - 0.12 * sway * clamp(q.y / 0.10, 0.0, 1.0);
-    float wick = smoothstep(0.011 + u, 0.006, abs(wickX)) * step(-0.04, q.y) * step(q.y, 0.11);
-    g = mix(g, 0.08, wick); a *= 1.0 - wick; hot *= 1.0 - wick; ink = mix(ink, 0.85, wick);
 
-    // Teardrop flame with luminous core and inner dark blue-cool base.
-    float fy = (q.y - 0.05) / max(fh, 0.05);
-    if (fy > -0.15 && fy < 1.25) {
-        float bend = sway * fy * fy;
+    if (inBody > 0.001) {
+        // Real cylindrical beeswax subsurface scattering: warm glowing translucent honey-amber crown
+        // diffusing softly down the body into quiet matte shadowed wax below.
+        float subDeep = exp(-dBelow * 2.55) * subK;
+        float subRim = exp(-dBelow * 11.5) * (0.55 + 0.45 * subK);
+        // Subtle vertical organic wax drip bead on the right-front shoulder.
+        float dripX1 = abs(nx - 0.42);
+        float dripLen1 = 0.24;
+        float drip1 = smoothstep(0.11, 0.02, dripX1) * smoothstep(dripLen1 + 0.02, dripLen1 - 0.04, dBelow)
+                    * (0.6 + 0.4 * exp(-pow2((dBelow - dripLen1 + 0.03) / 0.035)));
+        float dripX2 = abs(nx + 0.58);
+        float drip2 = smoothstep(0.085, 0.015, dripX2) * smoothstep(0.14, 0.09, dBelow);
+        float drip = clamp(drip1 * 0.85 + drip2 * 0.65, 0.0, 1.0);
+        // Rim thickness highlight right along the curved translucent front edge of the wax lip.
+        float frontLip = smoothstep(0.018, 0.0, dBelow) * (0.45 + 0.55 * cyl);
+        float waxGrain = 0.96 + 0.08 * vn(vec2(q.x * 28.0, q.y * 14.0));
+
+        // Dark mode: lush warm translucent beeswax glowing amber-ivory near top, receding smoothly into shadow.
+        float darkWaxG = (0.045 + 0.135 * pow(cyl, 0.85) + subDeep * (0.36 + 0.44 * cyl) + 0.14 * subRim * cyl + 0.10 * drip * subDeep + 0.14 * frontLip) * waxGrain;
+        // Light mode: crisp sculpted ivory-parchment candle column with subtle clean side shading (zero mud!).
+        float lightWaxG = (0.14 + 0.22 * (1.0 - pow(cyl, 0.75)) + 0.05 * drip + 0.06 * smoothstep(0.10, 0.75, dBelow)) * waxGrain;
+
+        sg = mix(sg, mix(clamp(darkWaxG, 0.0, 0.92), clamp(lightWaxG, 0.05, 0.48), lightPage), inBody);
+        sa = mix(sa, mix(0.24 * (0.4 + 0.6 * subDeep), 0.10, lightPage), inBody);
+        slamp = mix(slamp, clamp((subDeep * (0.58 + 0.34 * cyl) + 0.22 * frontLip) * mix(1.0, 0.52, lightPage), 0.0, 0.92), inBody);
+        sh = mix(sh, (1.0 - lightPage) * (0.26 * subRim * cyl + 0.14 * frontLip * subK), inBody);
+        sk = mix(sk, mix(clamp(0.72 * (1.0 - 0.85 * subDeep) * (1.0 - 0.55 * cyl), 0.0, 0.80),
+                         clamp(0.22 * (1.0 - cyl) + 0.08 * smoothstep(0.15, 0.8, dBelow), 0.0, 0.30), lightPage), inBody);
+    }
+
+    // Gently curved braided charred cotton wick with glowing ember tip (smooth anti-aliased ends!).
+    float wY = clamp((q.y - (cupCy - 0.010)) / 0.105, 0.0, 1.0);
+    float wickCurve = 0.011 * wY * wY + 0.09 * sway * wY;
+    float wickD = abs(q.x - wickCurve);
+    float wickR = mix(0.0085, 0.0062, wY);
+    float wick = smoothstep(wickR + 1.2 * u, wickR - 0.8 * u, wickD)
+               * smoothstep(cupCy - 0.012 - u, cupCy - 0.004 + u, q.y)
+               * smoothstep(0.098 + u, 0.088 - u, q.y);
+    if (wick > 0.001) {
+        float tipCoal = smoothstep(0.68, 0.98, wY);
+        // Dark mode: deep charred matte black cotton with warm ember tip.
+        // Light mode: crisp dark burnt-charcoal wick (via g + a + hot = tone * 0.35!) with ember tip.
+        sg = mix(sg, mix(0.04 + 0.38 * tipCoal, 0.92 - 0.45 * tipCoal, lightPage), wick);
+        sa = mix(sa, lightPage * 0.65 * (1.0 - tipCoal), wick);
+        slamp = mix(slamp, 0.94 * tipCoal, wick);
+        sh = mix(sh, mix(0.28 * tipCoal, 0.82 * (1.0 - tipCoal), lightPage), wick);
+        sk = mix(sk, mix(0.90, 0.65, lightPage) * (1.0 - tipCoal), wick);
+    }
+
+    // Luminous teardrop candle flame: plump rounded cradle below, clean smooth convex taper to apex.
+    float fy = (q.y - 0.056) / fh;
+    if (fy > -0.06 && fy < 1.06) {
+        float fClamp = clamp(fy, 0.0, 1.0);
+        // Natural fluid bend swaying softly near the upper half while anchored cleanly at the wick.
+        float bend = sway * pow(fClamp, 1.65) + 0.010 * (1.0 - fClamp);
         float fx = q.x - bend;
-        float fw = 0.145 * pow(max(1.0 - fy, 0.0), 0.72) * smoothstep(-0.08, 0.22, fy);
-        float d = abs(fx) / max(fw, 0.002);
-        float fl = smoothstep(1.0 + 3.0 * u / max(fw, 0.02), 0.78, d) * smoothstep(-0.02, 0.08, fy) * smoothstep(1.04, 0.88, fy);
-        float inner = smoothstep(0.65, 0.15, d) * smoothstep(0.18, 0.42, fy) * smoothstep(0.95, 0.52, fy);
-        float coolBase = smoothstep(0.55, 0.1, d) * smoothstep(0.0, 0.14, fy) * smoothstep(0.32, 0.14, fy);
-        float fGlow = exp(-length(vec2(fx * 2.5, (fy - 0.42) * 1.4)) * 2.2) * 0.55;
-        g += fGlow;
-        g = mix(g, clamp(0.75 + 0.35 * inner - 0.45 * coolBase, 0.0, 1.0), fl);
-        a = mix(a, clamp(0.95 - 0.35 * inner, 0.0, 1.0), fl);
-        hot = max(hot, fl * (0.45 + 0.55 * inner) * (1.0 - 0.8 * coolBase));
-        ink *= 1.0 - fl;
+        // True smooth flame teardrop profile: round parabolic cradle below, clean sleek convex apex (zero whisker!).
+        float fWidth = 0.136 * pow(max(sin(fClamp * 3.14159265), 0.0), 0.58) * pow(max(1.0 - fClamp * 0.72, 0.0), 0.62);
+        float dNorm = abs(fx) / max(fWidth, 0.0022);
+
+        // Soft luminous outer flame body + radiant incandescent yellow-white upper core.
+        float edgeSoft = 2.6 * u / max(fWidth, 0.018);
+        float flBody = smoothstep(1.02 + edgeSoft, 0.60 - edgeSoft * 0.35, dNorm)
+                     * smoothstep(0.0, 0.055, fy) * smoothstep(1.0, 0.86, fy);
+        // Bright incandescent mantle peaking smoothly across the upper 2/3 of the teardrop.
+        float incand = smoothstep(0.76, 0.08, dNorm) * smoothstep(0.16, 0.46, fy) * smoothstep(0.94, 0.54, fy);
+        // Subtle translucent vapor zone directly above the glowing wick tip (never a black dot!).
+        float wickHollow = smoothstep(0.48, 0.08, dNorm) * smoothstep(0.02, 0.14, fy) * smoothstep(0.30, 0.14, fy);
+
+        // Warm golden candlelight in BOTH dark and light modes (never turns into a muddy brown leaf on light!).
+        float flDarkG = clamp(0.78 + 0.22 * incand - 0.24 * wickHollow, 0.0, 0.98);
+        float flLightG = clamp(0.09 + 0.07 * (1.0 - incand), 0.04, 0.20);
+
+        sg = mix(sg, mix(flDarkG, flLightG, lightPage), flBody);
+        sa = mix(sa, mix(0.20, 0.05, lightPage), flBody);
+        float flLamp = clamp(0.78 + 0.22 * incand - 0.26 * wickHollow, 0.36, 1.0);
+        slamp = clamp(max(slamp, flLamp * flBody), 0.0, 1.0);
+        sh = mix(sh, (1.0 - lightPage) * clamp((0.48 + 0.50 * incand) * (1.0 - 0.62 * wickHollow), 0.0, 0.96), flBody);
+        sk *= 1.0 - flBody;
     }
-    a = clamp(a * mix(1.35, 0.6, peak), 0.0, 1.0);
+
+    g = clamp(sg, 0.0, 0.98);
+    a = clamp(sa * mix(1.35, 0.6, peak), 0.0, 1.0);
+    hot = clamp(sh, 0.0, 0.94);
+    ink = clamp(sk, 0.0, 0.88);
+    lamp = clamp(slamp, 0.0, 1.0);
+    wh = 0.90;
 }
 `;
 
