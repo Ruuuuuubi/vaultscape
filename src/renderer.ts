@@ -86,6 +86,13 @@ export function freeGl(gl: WebGLRenderingContext | null): void {
 export function glOf(canvas: HTMLCanvasElement, alpha = false): WebGLRenderingContext | null {
     return canvas.getContext("webgl", { antialias: false, alpha, premultipliedAlpha: true, preserveDrawingBuffer: true });
 }
+/* A canvas loses its picture with each new size, also if the size is equal. */
+function sizeTo(c: HTMLCanvasElement, w: number, h: number): boolean {
+    if (c.width === w && c.height === h) return false;
+    c.width = w;
+    c.height = h;
+    return true;
+}
 
 /* The numbers for the shader. over: other values, for the small pictures. */
 function kpOf(s: VaultscapeSettings, style: string, over?: Record<number, number>): Float32Array {
@@ -485,7 +492,8 @@ export class Background {
     }
 
     private resize(): void {
-        if (!this.canvas || !this.root) return;
+        // A new size clears the canvas. During a hold nothing draws, and start() sets the size.
+        if (this.hold || !this.canvas || !this.root) return;
         const dpr = this.win.devicePixelRatio || 1;
         const r = this.root.getBoundingClientRect();
         const dot = this.dot();
@@ -495,8 +503,7 @@ export class Background {
         this.canvas.toggleClass("vaultscape-smooth", smooth);
         const w = Math.max(1, Math.ceil(r.width * dpr / dot));
         const h = Math.max(1, Math.ceil(r.height * dpr / dot));
-        this.canvas.width = w;
-        this.canvas.height = h;
+        const sized = sizeTo(this.canvas, w, h);
         this.canvas.setCssStyles({
             width: `${w * dot / dpr}px`,
             height: `${h * dot / dpr}px`,
@@ -510,8 +517,7 @@ export class Background {
         if (this.blend) {
             const bc = this.blend.canvas;
             bc.toggleClass("vaultscape-smooth", smooth);
-            bc.width = w;
-            bc.height = h;
+            sizeTo(bc, w, h);
             bc.setCssStyles({
                 width: this.canvas.style.width,
                 height: this.canvas.style.height,
@@ -523,12 +529,13 @@ export class Background {
         if (this.side) {
             const c = this.side.canvas, wr = this.side.ws.getBoundingClientRect();
             c.toggleClass("vaultscape-smooth", smooth);
-            c.width = Math.max(1, Math.ceil(wr.width * dpr / dot));
-            c.height = Math.max(1, Math.ceil(wr.height * dpr / dot));
+            sizeTo(c, Math.max(1, Math.ceil(wr.width * dpr / dot)), Math.max(1, Math.ceil(wr.height * dpr / dot)));
             c.setCssStyles({ left: `${wr.left}px`, top: `${wr.top}px`, width: `${c.width * dot / dpr}px`, height: `${c.height * dot / dpr}px` });
             this.side.org = [Math.round((r.left - wr.left) * dpr / dot), Math.round((r.top - wr.top) * dpr / dot)];
         }
         this.changed();
+        // A new size makes the canvas black, so draw before the screen shows it.
+        if (sized) this.draw();
     }
 
     private moving(): boolean {

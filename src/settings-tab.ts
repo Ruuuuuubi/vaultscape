@@ -1,6 +1,6 @@
 import { AbstractInputSuggest, type App, Notice, Platform, PluginSettingTab, setIcon, Setting, type TFile, type TFolder } from "obsidian";
 import { ASTRO_PRESETS, formatAstroSummary } from "./astro";
-import { ATMOS_MODES, BLEND_MODES, CIRCADIAN_LABELS, type CircadianSlot, HARMONY_MODES, hexRgb, REACT_MODES, ROTATE_OPTIONS, ROTATE_POOLS } from "./colors";
+import { ATMOS_MODES, BLEND_MODES, CIRCADIAN_LABELS, type CircadianSlot, HARMONY_MODES, hexRgb, REACT_MODES, type Rgb, ROTATE_OPTIONS, ROTATE_POOLS } from "./colors";
 import { FOCUS_STYLES } from "./focus";
 import type VaultscapePlugin from "./main";
 import { ACCEPT, addMedia, isVideo, listMedia, mediaThumb } from "./media";
@@ -12,7 +12,7 @@ import { DITHER_MODES, FEEL_PRESETS, POS_STYLES, START_STYLES, STYLE_ABOUT, STYL
 import { LOOKS } from "./styles/looks";
 import { FITS, isOwn, kindOf, OWN, ownStyle, pathOf } from "./styles/own";
 import { rowsOf } from "./styles/params";
-import { BORDER_STYLES, buildStandaloneSnippet, cleanHex, CONTRAST_MODES, DARK_SURFACES, detectVaultscapeTheme, effectiveBgHex, effectiveTextHex, EXACT_ACCENT_SWATCHES, HEADING_PALETTES, LIGHT_SURFACES, READABILITY_PRESETS, RIBBON_STYLES, THEME_HELPERS, THEME_STUDIO_DEFAULTS, type ThemeStudioConfig, TYPE_VOICES, VEIL_MODES, wcagContrast } from "./theme-studio";
+import { BORDER_STYLES, bestButtonText, buildStandaloneSnippet, cleanHex, CONTRAST_MODES, DARK_SURFACES, detectVaultscapeTheme, effectiveBgHex, effectiveH2Hex, effectiveTextHex, EXACT_ACCENT_SWATCHES, HEADING_PALETTES, isCard, LIGHT_SURFACES, READABILITY_PRESETS, RIBBON_STYLES, THEME_CARDS, THEME_HELPERS, THEME_STUDIO_DEFAULTS, type ThemeStudioConfig, TYPE_VOICES, VEIL_MODES, wcagContrast } from "./theme-studio";
 
 /* One slider row. */
 interface Row {
@@ -38,6 +38,8 @@ const START = "Start here", FAVS = "Favourites", ALL = "All", MINE = "My picture
 /* The parts of the page. */
 const TABS = { style: "Style", power: "Power", reading: "Reading", effects: "Effects", auto: "Automatic", theme: "Theme" };
 type Tab = keyof typeof TABS;
+/* The parts of the Theme tab. */
+const THEME_TABS: Record<string, string> = { cards: "Themes", reading: "Reading", colours: "Colours", layout: "Cards and icons" };
 
 /* Shows the folders of the vault while you type. */
 class FolderSuggest extends AbstractInputSuggest<TFolder> {
@@ -60,6 +62,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     private group = "";
     private search = "";
     private open: Tab = "style";
+    private themeOpen = "cards";
     private readonly opened = new Set<string>();
     private preview: Preview | null = null;
     private cards: Record<string, HTMLElement> = {};
@@ -79,6 +82,8 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     private thumbRun = 0;
     private onMedia: () => void = () => {};
     private hint!: HTMLElement;
+    private mock!: HTMLElement;
+    private contrast!: HTMLElement;
     private ctl!: HTMLElement;
 
     constructor(app: App, private readonly plugin: VaultscapePlugin) {
@@ -131,6 +136,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         text.createDiv({ text: "Text on this background" });
         text.createDiv({ text: "This is how a note looks. Fade behind text makes it easier to read." });
         this.hint = box.createDiv({ cls: "vaultscape-preview-hint" });
+        this.buildMock(box);
         this.preview = new Preview(this.plugin, canvas);
         this.dragOn(canvas);
         bg.onMedia = () => { if (this.preview) this.preview.dirty = true; this.onMedia(); };
@@ -189,6 +195,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
             b.setAttribute("aria-selected", String(id === this.open));
             this.panes[id].toggle(id === this.open);
         }
+        this.syncMock();
     }
 
     private card(st: string, name: string): HTMLElement {
@@ -517,6 +524,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.effectControls(this.panes.effects, st);
         this.autoControls(this.panes.auto);
         this.themeControls(this.panes.theme);
+        this.sync.push(() => this.syncMock());
         this.showTab();
         this.sync.forEach((f) => f());
     }
@@ -835,41 +843,58 @@ export class VaultscapeSettingTab extends PluginSettingTab {
     /* Optional: the colours of Obsidian itself. Off leaves the theme alone. */
     private themeControls(el: HTMLElement): void {
         const t = this.s.bgTheme, doc = this.containerEl.doc, hasTheme = detectVaultscapeTheme(doc);
+        const isLight = () => doc.body.classList.contains("theme-light");
         const apply = () => { this.plugin.syncThemeStudio(); this.refresh(); };
         const top = el.createDiv({ cls: "vaultscape-rows" });
         new Setting(top).setName("Change the colours of Obsidian").setDesc("Off: your theme stays as it is.")
             .addToggle((g) => g.setValue(t.enabled).onChange((v) => { t.enabled = v; apply(); this.controls(); }));
-        if (!t.enabled) {
-            el.createDiv({ cls: "vaultscape-note", text: "This is optional. It works with each theme, and best with the Vaultscape theme." });
-            return;
+
+        const bar = el.createDiv({ cls: "vaultscape-seg", attr: { role: "tablist" } });
+        const parts = Object.fromEntries(Object.keys(THEME_TABS).map((id) => [id, el.createDiv()]));
+        const show = () => {
+            bar.toggle(t.enabled);
+            for (const id of Object.keys(THEME_TABS)) parts[id].toggle(t.enabled ? id === this.themeOpen : id === "cards");
+        };
+        for (const [id, name] of Object.entries(THEME_TABS)) {
+            const b = bar.createEl("button", { text: name, attr: { role: "tab" } });
+            const mark = () => { b.toggleClass("is-active", id === this.themeOpen); b.setAttribute("aria-selected", String(id === this.themeOpen)); };
+            b.addEventListener("click", () => { this.themeOpen = id; this.refresh(); });
+            this.sync.push(mark);
         }
-        const presets = el.createDiv({ cls: "vaultscape-chips vaultscape-looks" });
-        for (const [name, v] of Object.entries(READABILITY_PRESETS)) {
-            const b = this.chip(presets, name, () => { Object.assign(t, v); apply(); });
-            this.sync.push(() => b.toggleClass("is-active", Object.entries(v).every(([k, x]) => t[k as keyof ThemeStudioConfig] === x)));
-        }
+        this.sync.push(show);
+        this.themeCards(parts.cards, isLight, apply);
+        if (!t.enabled) return;
+
         type NumKey = { [K in keyof ThemeStudioConfig]: ThemeStudioConfig[K] extends number ? K : never }[keyof ThemeStudioConfig];
         type TextKey = { [K in keyof ThemeStudioConfig]: ThemeStudioConfig[K] extends string ? K : never }[keyof ThemeStudioConfig];
         const slide = (parent: HTMLElement, name: string, desc: string, key: NumKey, min: number, max: number, step = 1) =>
             this.row(parent, { name, desc, min, max, step, def: THEME_STUDIO_DEFAULTS[key], get: () => t[key], set: (v) => { t[key] = v; this.plugin.syncThemeStudio(); } });
-        const choose = (parent: HTMLElement, name: string, desc: string, options: Record<string, string>, key: TextKey, after?: () => void) =>
-            this.choice(parent, name, desc, options, () => t[key], (v) => { Object.assign(t, { [key]: v }); this.plugin.syncThemeStudio(); after?.(); });
+        const choose = (parent: HTMLElement, name: string, desc: string, options: Record<string, string>, key: TextKey) =>
+            this.choice(parent, name, desc, options, () => t[key], (v) => { Object.assign(t, { [key]: v }); apply(); });
         const names = (list: Record<string, { label: string }>) => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v.label]));
 
-        const [left, right] = this.columns(el);
-        this.title(left, "Reading");
-        choose(left, "Shade behind the text", "Makes a busy picture calm there.", VEIL_MODES, "veilMode");
+        const presets = parts.reading.createDiv({ cls: "vaultscape-chips vaultscape-looks" });
+        for (const [name, v] of Object.entries(READABILITY_PRESETS)) {
+            const b = this.chip(presets, name, () => { Object.assign(t, v); apply(); });
+            this.sync.push(() => b.toggleClass("is-active", Object.entries(v).every(([k, x]) => t[k as keyof ThemeStudioConfig] === x)));
+        }
+        const [left, right] = this.columns(parts.reading);
+        this.title(left, "Behind the text");
+        choose(left, "Shade", "Makes a busy picture calm there.", VEIL_MODES, "veilMode");
         slide(left, "Shade strength", "", "veilOpacity", 0, 95);
-        slide(left, "Darker side panels", "", "sidebarDarken", 0, 65);
+        if (hasTheme) slide(left, "Shade blur", "", "veilBlur", 0, 24);
         choose(left, "Text", "Brighter text is easier to read.", CONTRAST_MODES, "contrast");
-        const contrast = left.createDiv({ cls: "vaultscape-note" });
-        this.sync.push(() => {
-            const light = doc.body.classList.contains("theme-light"), k = wcagContrast(hexRgb(effectiveTextHex(t, light)), hexRgb(effectiveBgHex(t, light)));
-            contrast.setText(`Contrast of the text: ${k.toFixed(1)} to 1 (${k >= 7 ? "very good" : k >= 4.5 ? "good" : "low"}).`);
-        });
+        this.title(right, "Side panels and boxes");
+        slide(right, "Darker side panels", "", "sidebarDarken", 0, 65);
+        if (hasTheme) {
+            slide(right, "Solid side panels", "100 lets nothing through.", "sidebarOpacity", 40, 100, 2);
+            slide(right, "Solid boxes", "Callouts, tables and code.", "cardOpacity", 30, 98, 2);
+            slide(right, "Glass blur", "", "glassBlur", 0, 28);
+        }
 
-        this.title(right, "Colours");
-        const line = right.createDiv({ cls: "vaultscape-swatches" });
+        const [page, more] = this.columns(parts.colours);
+        this.title(page, "Accent colour");
+        const line = page.createDiv({ cls: "vaultscape-swatches" });
         const setAccent = (hex: string) => { t.exactAccent = cleanHex(hex); apply(); };
         const follow = this.chip(line, "Follow Obsidian", () => setAccent(""));
         follow.addClass("vaultscape-theme");
@@ -884,49 +909,129 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const free = line.createEl("input", { type: "color", cls: "vaultscape-swatch-free", attr: { "aria-label": "Your own accent colour", title: "Your own colour" } });
         free.addEventListener("input", () => setAccent(free.value));
         this.sync.push(() => { free.value = cleanHex(t.exactAccent) || "#31b991"; });
+        if (hasTheme) {
+            choose(page, "Headings", "", names(HEADING_PALETTES), "headingPalette");
+            choose(page, "Letters", "", TYPE_VOICES, "typeVoice");
+        }
 
-        const page = (name: string, list: Record<string, { label: string }>, key: "darkSurface" | "lightSurface", own: "customBgDark" | "customBgLight") => {
-            choose(right, name, "", names(list), key, () => this.sync.forEach((f) => f()));
-            const row = new Setting(right).setName("Your own colour");
+        this.title(more, "Page colour");
+        const surface = (name: string, list: Record<string, { label: string }>, key: "darkSurface" | "lightSurface", own: "customBgDark" | "customBgLight") => {
+            choose(more, name, "", names(list), key);
+            const row = new Setting(more).setName("Your own colour");
             const pick = row.controlEl.createEl("input", { type: "color", cls: "vaultscape-swatch-free", attr: { "aria-label": `${name}, your own colour` } });
             pick.value = cleanHex(t[own]) || THEME_STUDIO_DEFAULTS[own];
             pick.addEventListener("input", () => { t[own] = pick.value; apply(); });
             this.sync.push(() => row.settingEl.toggle(t[key] === "custom"));
         };
-        page("Dark page", DARK_SURFACES, "darkSurface", "customBgDark");
-        page("Light page", LIGHT_SURFACES, "lightSurface", "customBgLight");
-        if (hasTheme) {
-            choose(right, "Headings", "", names(HEADING_PALETTES), "headingPalette");
-            choose(right, "Letters", "", TYPE_VOICES, "typeVoice");
-        }
+        surface("Dark page", DARK_SURFACES, "darkSurface", "customBgDark");
+        surface("Light page", LIGHT_SURFACES, "lightSurface", "customBgLight");
 
         if (hasTheme) {
-            const [a, b] = this.columns(this.fold(el, "cards", "Cards, borders and glass"));
+            const [a, b] = this.columns(parts.layout);
+            this.title(a, "Cards");
             new Setting(a).setName("Separate cards").setDesc("Space between the parts of the window.")
                 .addToggle((g) => g.setValue(t.cards).onChange((v) => { t.cards = v; apply(); }));
             slide(a, "Space", "", "cardGap", 2, 20);
             slide(a, "Round corners", "", "cardRadius", 0, 22);
             choose(a, "Borders", "", BORDER_STYLES, "borderStyle");
-            choose(a, "Icon bar", "", RIBBON_STYLES, "ribbonStyle");
-            slide(a, "Icon size", "", "ribbonZoom", 90, 160, 5);
-            slide(b, "Glass blur", "", "glassBlur", 0, 28);
-            slide(b, "Blur behind the text", "", "veilBlur", 0, 24);
-            slide(b, "Solid side panels", "100 lets nothing through.", "sidebarOpacity", 40, 100, 2);
-            slide(b, "Solid boxes", "Callouts, tables and code.", "cardOpacity", 30, 98, 2);
+            this.title(b, "Icons");
+            choose(b, "Icon bar", "", RIBBON_STYLES, "ribbonStyle");
+            slide(b, "Icon size", "", "ribbonZoom", 90, 160, 5);
+            slide(b, "Calendar size", "For the Calendar plugin.", "calendarZoom", 80, 160, 5);
 
-            const sides = this.columns(this.fold(el, "helpers", "Buttons and small helpers")), half = Math.ceil(THEME_HELPERS.length / 2);
+            const sides = this.columns(this.fold(parts.layout, "helpers", "Small helpers")), half = Math.ceil(THEME_HELPERS.length / 2);
             THEME_HELPERS.forEach(([cls, name, desc], i) => {
                 new Setting(sides[i < half ? 0 : 1]).setName(name).setDesc(desc).addToggle((g) => {
                     g.setValue(t.helpers.includes(cls)).onChange((v) => { t.helpers = t.helpers.filter((c) => c !== cls).concat(v ? cls : []); apply(); });
                 });
             });
-            slide(sides[1], "Calendar size", "", "calendarZoom", 80, 160, 5);
+        } else {
+            parts.layout.createDiv({ cls: "vaultscape-note", text: "Cards and icons need the Vaultscape theme: Settings, Appearance, Themes, Manage, then search for Vaultscape." });
         }
-        const foot = el.createDiv({ cls: "vaultscape-chips" });
+
+        const foot = el.createDiv({ cls: "vaultscape-chips vaultscape-foot" });
         this.chip(foot, "Reset", () => { Object.assign(t, THEME_STUDIO_DEFAULTS, { enabled: true, helpers: [] }); apply(); this.controls(); });
         this.chip(foot, "Copy as CSS", () => {
             void navigator.clipboard?.writeText(buildStandaloneSnippet(t, this.app.vault.configDir));
             new Notice("Vaultscape: copied. You can use it as a CSS snippet.");
         }, "copy").title = "For a CSS snippet that also works without this plugin.";
+    }
+
+    /* The theme cards: a whole theme in one click. */
+    private themeCards(el: HTMLElement, isLight: () => boolean, apply: () => void): void {
+        const t = this.s.bgTheme, mode = isLight();
+        const grid = el.createDiv({ cls: "vaultscape-theme-grid" });
+        for (const c of THEME_CARDS.filter((x) => x.light === mode)) {
+            const b = grid.createEl("button", { cls: "vaultscape-theme-card" }), dots = b.createDiv({ cls: "vaultscape-dots" });
+            const cfg = { ...t, ...c.set };
+            for (const hex of [effectiveBgHex(cfg, mode), cfg.exactAccent, effectiveH2Hex(cfg, mode)]) dots.createSpan().setCssProps({ "--vaultscape-dot": hex });
+            b.createDiv({ cls: "vaultscape-theme-name", text: c.name });
+            b.createDiv({ cls: "vaultscape-theme-about", text: c.about });
+            b.addEventListener("click", () => {
+                Object.assign(t, c.set, { enabled: true });
+                apply();
+                if (t.cardScene && this.s.bgStyle !== c.scene) this.pick(c.scene); else this.controls();
+            });
+            this.sync.push(() => { const on = isCard(t, c); b.toggleClass("is-active", on); b.setAttribute("aria-pressed", String(on)); });
+        }
+        const rows = el.createDiv({ cls: "vaultscape-rows" });
+        new Setting(rows).setName("Also change the background").setDesc("Each theme then brings the picture that fits it.")
+            .addToggle((g) => g.setValue(t.cardScene).onChange((v) => { t.cardScene = v; this.changed(); }));
+        el.createDiv({ cls: "vaultscape-note", text: `Obsidian is in ${mode ? "light" : "dark"} mode, so you see the ${mode ? "light" : "dark"} themes. Change the mode in Settings, Appearance.`
+            + (detectVaultscapeTheme(this.containerEl.doc) ? "" : " The cards work best with the Vaultscape theme.") });
+    }
+
+    /* A small window of Obsidian on the live picture. It shows only on the Theme tab. */
+    private buildMock(box: HTMLElement): void {
+        const m = this.mock = box.createDiv({ cls: "vaultscape-mock", attr: { "aria-hidden": "true" } });
+        const side = m.createDiv({ cls: "vaultscape-mock-side" });
+        ["Projects", "Weekend plan", "Garden", "Recipes", "Travel"].forEach((x, i) => side.createDiv({ text: x, cls: i === 1 ? "is-on" : "" }));
+        const note = m.createDiv({ cls: "vaultscape-mock-note" }), text = note.createDiv({ cls: "vaultscape-mock-text" });
+        text.createDiv({ cls: "vaultscape-mock-h1", text: "Weekend plan" });
+        text.createDiv({ cls: "vaultscape-mock-h2", text: "Saturday" });
+        const p = text.createDiv({ text: "Walk round the lake, then read the " });
+        p.createSpan({ cls: "vaultscape-mock-link", text: "simple bread recipe" });
+        p.appendText(" before noon.");
+        text.createDiv({ cls: "vaultscape-mock-box", text: "A box in your note" });
+        const tags = text.createDiv({ cls: "vaultscape-mock-tags" });
+        tags.createSpan({ text: "#garden" });
+        tags.createSpan({ cls: "is-solid", text: "Button" });
+        const right = m.createDiv({ cls: "vaultscape-mock-side is-right" });
+        right.createDiv({ cls: "vaultscape-mock-h2", text: "Today" });
+        ["Water the plants", "Bake bread", "Call home"].forEach((x) => right.createDiv({ text: x }));
+        const dock = m.createDiv({ cls: "vaultscape-mock-dock" });
+        for (const icon of ["home", "search", "calendar", "layout-grid", "settings"]) setIcon(dock.createSpan(), icon);
+        this.contrast = box.createDiv({ cls: "vaultscape-mock-contrast" });
+    }
+    private syncMock(): void {
+        const m = this.mock, on = this.open === "theme", t = this.s.bgTheme, doc = this.containerEl.doc;
+        m.parentElement?.toggleClass("is-theme", on && t.enabled);
+        if (this.preview) this.preview.dirty = true;
+        if (!on || !t.enabled) return;
+        const light = doc.body.classList.contains("theme-light"), hasTheme = detectVaultscapeTheme(doc);
+        const list = light ? LIGHT_SURFACES : DARK_SURFACES, key = light ? t.lightSurface : t.darkSurface;
+        const bg = effectiveBgHex(t, light), text = effectiveTextHex(t, light), h2 = effectiveH2Hex(t, light), accent = cleanHex(t.exactAccent);
+        const edge = { subtle: 12, crisp: 24, minimal: 5, elevation: 0, glow: 58 }[t.borderStyle], cards = hasTheme && t.cards;
+        const page = key === "custom" ? `color-mix(in srgb, ${bg}, black ${light ? 7 : 42}%)` : list[key].voidBg;
+        m.setCssProps({
+            "--m-bg": bg, "--m-void": page, "--m-text": text, "--m-h2": hasTheme ? h2 : text,
+            "--m-accent": accent || "var(--interactive-accent)", "--m-ink": accent ? bestButtonText(accent) : "var(--text-on-accent)",
+            "--m-side": `color-mix(in srgb, ${bg}, black ${light ? Math.round(t.sidebarDarken * 0.25) : t.sidebarDarken}%)`,
+            "--m-veil": t.veilMode === "off" ? "transparent" : `color-mix(in srgb, ${light ? bg : `color-mix(in srgb, ${bg}, black 22%)`} ${t.veilOpacity}%, transparent)`,
+            "--m-box": `color-mix(in srgb, ${light ? "#ffffff" : `color-mix(in srgb, ${bg}, black 18%)`} ${t.cardOpacity}%, transparent)`,
+            "--m-edge": `color-mix(in srgb, ${text} ${edge}%, transparent)`,
+            "--m-shadow": t.borderStyle === "glow" ? `0 0 3px 1px color-mix(in srgb, ${text} 18%, transparent)` : "0 0 transparent",
+            "--m-gap": cards ? `${Math.round(t.cardGap * 0.75)}px` : "1px", "--m-radius": cards ? `${Math.round(t.cardRadius * 0.75)}px` : "0px",
+            "--m-zoom": String(t.ribbonZoom / 115),
+        });
+        for (const v of Object.keys(VEIL_MODES)) m.toggleClass(`veil-${v}`, v === t.veilMode);
+        for (const v of Object.keys(TYPE_VOICES)) m.toggleClass(`type-${v}`, hasTheme && v === t.typeVoice);
+        for (const v of Object.keys(RIBBON_STYLES)) m.toggleClass(`dock-${v}`, v === (hasTheme ? t.ribbonStyle : "left"));
+        const of = (hex: string | Rgb) => wcagContrast(typeof hex === "string" ? hexRgb(hex) : hex, hexRgb(bg));
+        this.contrast.empty();
+        for (const [name, k] of [["Text", of(text)], ["Links", of(accent || this.plugin.background.accent)], ["Headings", of(hasTheme ? h2 : text)]] as [string, number][]) {
+            const b = this.contrast.createSpan({ text: `${name} ${k.toFixed(1)}`, cls: k >= 4.5 ? "is-good" : "is-low" });
+            b.title = `Contrast ${k.toFixed(1)} to 1. ${k >= 7 ? "Very good" : k >= 4.5 ? "Good" : "Low: choose another colour"}.`;
+        }
     }
 }

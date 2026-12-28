@@ -56,7 +56,7 @@ Above the tabs are the two main controls: **Visibility**, and **Overall feel** w
 | **Reading** | Fade or darken the picture behind the text, on the whole page, at the edges and on the side panels |
 | **Effects** | Dots, weather, a second style in the same picture, a second colour, film grain, and the real sun and moon of a place |
 | **Automatic** | A new style after some time or with the time of day, a style for a folder, a tag or one note, and a focus timer |
-| **Theme** | Optional: the colours of Obsidian itself |
+| **Theme** | Optional: 14 ready-made themes for Obsidian, and the colours, cards and icons one by one |
 
 **A style for one note.** Write a property in the note, for example `vaultscape: fjord`, or `vaultscape: off`.
 

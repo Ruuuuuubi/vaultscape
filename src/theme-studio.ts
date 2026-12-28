@@ -24,7 +24,7 @@ export interface ThemeStudioConfig {
     customBgLight: string;     // exact hex when lightSurface === "custom"
     headingPalette: string;    // see HEADING_PALETTES
     typeVoice: "clean" | "editorial" | "technical";
-    borderStyle: "subtle" | "crisp" | "minimal" | "elevation";
+    borderStyle: "subtle" | "crisp" | "minimal" | "elevation" | "glow";
     // Cards and the icon bar
     cards: boolean;
     cardGap: number;           // 2..20 (px)
@@ -34,6 +34,7 @@ export interface ThemeStudioConfig {
     // Switches of the Vaultscape theme that are on, by class (see THEME_HELPERS).
     helpers: string[];
     calendarZoom: number;      // 80..160 (%)
+    cardScene: boolean;        // a theme card also chooses its background
 }
 
 export const THEME_STUDIO_DEFAULTS: ThemeStudioConfig = {
@@ -61,6 +62,7 @@ export const THEME_STUDIO_DEFAULTS: ThemeStudioConfig = {
     ribbonZoom: 115,
     helpers: [],
     calendarZoom: 100,
+    cardScene: false,
 };
 
 /* Small switches of the Vaultscape theme: the class, the name and what it does. */
@@ -99,6 +101,10 @@ export const DARK_SURFACES: Record<string, { label: string; bg: string; voidBg: 
     espresso: { label: "Coffee", bg: "#211b17", voidBg: "#14100d", text: "#e6dfd6" },
     forest: { label: "Pine green", bg: "#15211d", voidBg: "#0c1411", text: "#dce8e2" },
     amethyst: { label: "Plum", bg: "#1b1826", voidBg: "#100e18", text: "#e0deeb" },
+    green: { label: "Green black", bg: "#1b221f", voidBg: "#222825", text: "#dde5e1" },
+    ink: { label: "Warm black", bg: "#171412", voidBg: "#0e0c0b", text: "#ddd6cb" },
+    indigo: { label: "Indigo", bg: "#1a1c2a", voidBg: "#10111b", text: "#dcdcea" },
+    moss: { label: "Moss", bg: "#232a27", voidBg: "#161b19", text: "#d8e0d9" },
     custom: { label: "Your own", bg: "#27282d", voidBg: "#15161a", text: "#d3ded9" },
 };
 
@@ -111,6 +117,7 @@ export const LIGHT_SURFACES: Record<string, { label: string; bg: string; voidBg:
 
 export const HEADING_PALETTES: Record<string, { label: string; h2Dark: string; h2Light: string }> = {
     classic: { label: "Gold and blue", h2Dark: "#F2C57C", h2Light: "#9A6318" },
+    sand: { label: "Gold and sand", h2Dark: "#F2C57C", h2Light: "#9A6318" },
     nordic: { label: "Ice blue", h2Dark: "#82cfff", h2Light: "#195f8c" },
     hearth: { label: "Warm", h2Dark: "#f2be78", h2Light: "#9c5210" },
     emerald: { label: "Green", h2Dark: "#52d1a8", h2Light: "#157a59" },
@@ -128,6 +135,7 @@ export const BORDER_STYLES: Record<ThemeStudioConfig["borderStyle"], string> = {
     crisp: "Clear",
     minimal: "Almost none",
     elevation: "Only a shadow",
+    glow: "A light edge",
 };
 
 export const EXACT_ACCENT_SWATCHES: Record<string, string> = {
@@ -140,8 +148,8 @@ export const EXACT_ACCENT_SWATCHES: Record<string, string> = {
 };
 
 export const RIBBON_STYLES: Record<ThemeStudioConfig["ribbonStyle"], string> = {
-    dock: "At the bottom, in the middle",
-    bar: "At the bottom, full width",
+    dock: "Bottom, in a box",
+    bar: "Bottom, no box",
     left: "At the left",
 };
 
@@ -153,6 +161,41 @@ export const READABILITY_PRESETS: Record<string, Partial<ThemeStudioConfig>> = {
     "Much picture": { veilMode: "feather", veilOpacity: 22, veilBlur: 0, sidebarDarken: 14, sidebarOpacity: 74, cardOpacity: 58, glassBlur: 8, contrast: "standard" },
     "Strongest text": { veilMode: "pane", veilOpacity: 78, veilBlur: 0, sidebarDarken: 42, sidebarOpacity: 98, cardOpacity: 95, glassBlur: 0, contrast: "max" },
 };
+
+/* A whole theme in one click. A card sets only the values that it names. */
+export interface ThemeCard {
+    name: string;
+    about: string;
+    light: boolean;
+    scene: string;             // the background that fits
+    set: Partial<ThemeStudioConfig>;
+}
+const card = (name: string, about: string, light: boolean, scene: string, set: Partial<ThemeStudioConfig>): ThemeCard => ({
+    name, about, light, scene,
+    set: {
+        veilMode: "feather", veilOpacity: 50, veilBlur: 6, sidebarDarken: 26, sidebarOpacity: 92, cardOpacity: 84, glassBlur: 12, contrast: "standard",
+        headingPalette: "classic", typeVoice: "clean", borderStyle: "subtle", cards: true, cardGap: 8, cardRadius: 12, ribbonStyle: "dock", ribbonZoom: 115, ...set,
+    },
+});
+export const THEME_CARDS: ThemeCard[] = [
+    card("Slate", "Blue-grey and green", false, "lofoten", { darkSurface: "slate", exactAccent: "#31b991" }),
+    card("Green night", "Light edges, large icons", false, "aurora", { darkSurface: "green", exactAccent: "#31b991", headingPalette: "sand", borderStyle: "glow", veilOpacity: 42, veilBlur: 0, sidebarDarken: 3, sidebarOpacity: 94, cardRadius: 6, ribbonStyle: "bar", ribbonZoom: 150 }),
+    card("Frosted", "Text on a glass card", false, "auroracabin", { darkSurface: "deep", exactAccent: "#31b991", veilMode: "card", veilOpacity: 70, veilBlur: 12, contrast: "high", cardRadius: 14, cardGap: 9 }),
+    card("Graphite", "Neutral with a cool blue", false, "silkribbon", { darkSurface: "graphite", exactAccent: "#6e8efb", headingPalette: "mono", contrast: "high", cardRadius: 10, cardGap: 7 }),
+    card("Warm ink", "Titles as in a book", false, "sumie", { darkSurface: "ink", exactAccent: "#4fb0a2", headingPalette: "hearth", typeVoice: "editorial", borderStyle: "minimal", sidebarDarken: 20, cardRadius: 10 }),
+    card("Indigo", "Blue ink and gold", false, "trainwindow", { darkSurface: "indigo", exactAccent: "#8aa2e0", typeVoice: "editorial" }),
+    card("Moss", "Soft green, no lines", false, "bamboogrove", { darkSurface: "moss", exactAccent: "#8cc29a", headingPalette: "emerald", borderStyle: "elevation", veilOpacity: 56, cardRadius: 14, cardGap: 9 }),
+    card("Dusk", "Plum and lilac", false, "sakura", { darkSurface: "amethyst", exactAccent: "#bda2e6", headingPalette: "hearth", cardRadius: 14 }),
+    card("Fjord", "Night blue and ice", false, "fjord", { darkSurface: "nordic", exactAccent: "#6cc4e8", headingPalette: "nordic", borderStyle: "crisp", contrast: "high", sidebarDarken: 30, cardRadius: 10 }),
+    card("Workshop", "Sharp corners, orange", false, "cadtorus", { darkSurface: "graphite", exactAccent: "#e8632f", headingPalette: "mono", typeVoice: "technical", borderStyle: "crisp", veilMode: "pane", veilOpacity: 60, veilBlur: 4, sidebarOpacity: 96, cardOpacity: 92, contrast: "high", cardRadius: 4, cardGap: 6, ribbonStyle: "bar" }),
+    card("Black", "For an OLED screen", false, "hole", { darkSurface: "oled", exactAccent: "#31b991", headingPalette: "nordic", borderStyle: "minimal", veilOpacity: 42, sidebarDarken: 15, sidebarOpacity: 86, cardOpacity: 74, contrast: "max", cardRadius: 14, cardGap: 10 }),
+    card("Paper", "White and green", true, "zengarden", { lightSurface: "alabaster", exactAccent: "#16795a", veilOpacity: 60, sidebarOpacity: 96, cardOpacity: 94 }),
+    card("Cool paper", "Cool white and blue", true, "midnightsun", { lightSurface: "mist", exactAccent: "#2a6fa8", headingPalette: "nordic", borderStyle: "elevation", veilOpacity: 60, sidebarDarken: 18, sidebarOpacity: 96, cardOpacity: 92, cardRadius: 10 }),
+    card("Warm paper", "Titles as in a book", true, "sumie", { lightSurface: "parchment", exactAccent: "#9e4722", headingPalette: "hearth", typeVoice: "editorial", borderStyle: "minimal", veilOpacity: 60, sidebarOpacity: 98, cardOpacity: 94, contrast: "high" }),
+];
+export function isCard(cfg: ThemeStudioConfig, c: ThemeCard): boolean {
+    return cfg.enabled && Object.entries(c.set).every(([k, v]) => cfg[k as keyof ThemeStudioConfig] === v);
+}
 
 /* Validates a 6-digit hex colour string (#rrggbb). */
 export function cleanHex(raw: string): string {
@@ -212,11 +255,11 @@ const MANAGED_CLASSES = [
     "vs-veil-feather", "vs-veil-card", "vs-veil-pane", "vs-veil-off",
     "vs-contrast-standard", "vs-contrast-high", "vs-contrast-max",
     "vs-surface-slate", "vs-surface-deep", "vs-surface-graphite", "vs-surface-carbon", "vs-surface-oled",
-    "vs-surface-nordic", "vs-surface-espresso", "vs-surface-forest", "vs-surface-amethyst", "vs-surface-custom",
+    "vs-surface-nordic", "vs-surface-espresso", "vs-surface-forest", "vs-surface-amethyst", "vs-surface-green", "vs-surface-ink", "vs-surface-indigo", "vs-surface-moss", "vs-surface-custom",
     "vs-light-alabaster", "vs-light-mist", "vs-light-parchment", "vs-light-custom",
-    "vs-headings-classic", "vs-headings-nordic", "vs-headings-hearth", "vs-headings-emerald", "vs-headings-mono",
+    "vs-headings-classic", "vs-headings-sand", "vs-headings-nordic", "vs-headings-hearth", "vs-headings-emerald", "vs-headings-mono",
     "vs-type-clean", "vs-type-editorial", "vs-type-technical",
-    "vs-border-subtle", "vs-border-crisp", "vs-border-minimal", "vs-border-elevation",
+    "vs-border-subtle", "vs-border-crisp", "vs-border-minimal", "vs-border-elevation", "vs-border-glow",
     "vs-ribbon-dock", "vs-ribbon-bar", "vs-ribbon-left",
     "vs-cards-off", "vs-use-custom-accent", "vs-accent-text-white", "vs-studio-fallback",
     ...THEME_HELPERS.map(([cls]) => cls),
@@ -227,8 +270,8 @@ const MANAGED_PROPS = [
     "--vs-card-opacity", "--vs-glass-blur", "--vs-card-gap", "--vs-card-radius", "--vs-ribbon-zoom", "--vs-calendar-zoom",
     "--vs-custom-accent", "--vs-accent", "--interactive-accent", "--color-accent", "--text-accent",
     "--tag-color", "--text-on-accent",
-    "--vs-custom-bg", "--vs-bg-base", "--vs-void-base",
-    "--vs-studio-veil-bg", "--vs-studio-sidebar-bg", "--vs-studio-text",
+    "--vs-custom-bg", "--vs-bg-base", "--vs-void-base", "--vs-text-base",
+    "--vs-studio-veil-bg", "--vs-studio-sidebar-bg", "--vs-studio-text", "--vs-studio-bg",
 ];
 
 /* The same colours as a CSS snippet, for use without this plugin. */
@@ -340,12 +383,19 @@ export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
         props["--vs-custom-bg"] = bg;
         props["--vs-bg-base"] = bg;
         props["--vs-void-base"] = `color-mix(in srgb, ${bg}, black 7%)`;
+    } else if (hasTheme) {
+        // An older copy of the theme does not know each page colour, so the values go with the class.
+        const page = isLight ? LIGHT_SURFACES[cfg.lightSurface] : DARK_SURFACES[cfg.darkSurface];
+        props["--vs-bg-base"] = page.bg;
+        props["--vs-void-base"] = page.voidBg;
+        props["--vs-text-base"] = page.text;
     }
 
     if (!hasTheme) {
         const bg = effectiveBgHex(cfg, isLight);
         const text = effectiveTextHex(cfg, isLight);
         props["--vs-studio-text"] = text;
+        props["--vs-studio-bg"] = bg;
         props["--vs-studio-sidebar-bg"] = isLight
             ? `color-mix(in srgb, ${bg}, black ${Math.round(cfg.sidebarDarken * 0.25)}%)`
             : `color-mix(in srgb, ${bg}, black ${cfg.sidebarDarken}%)`;
@@ -372,6 +422,7 @@ export function readThemeStudio(raw: unknown): ThemeStudioConfig {
     if (!(t.lightSurface in LIGHT_SURFACES)) t.lightSurface = THEME_STUDIO_DEFAULTS.lightSurface;
     // Always a new list, so that a change never reaches the default values.
     t.helpers = THEME_HELPERS.map(([cls]) => cls).filter((cls) => Array.isArray(t.helpers) && t.helpers.includes(cls));
+    if (!(t.borderStyle in BORDER_STYLES)) t.borderStyle = THEME_STUDIO_DEFAULTS.borderStyle;
     if (!(t.headingPalette in HEADING_PALETTES)) t.headingPalette = THEME_STUDIO_DEFAULTS.headingPalette;
     return t;
 }

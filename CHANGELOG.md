@@ -1,5 +1,17 @@
 # Change log
 
+## 2.1.0
+
+- The Theme tab starts with 14 ready-made themes now. One click sets the page, the accent colour, the headings, the borders and the icon bar. Eleven are dark and three are light.
+- The live picture on the Theme tab shows a small window of Obsidian: side panels, headings, a link, a box and the icon bar. It also shows how easy the colours are to read, as a number.
+- The Theme tab has four parts: Themes, Reading, Colours, and Cards and icons.
+- "Also change the background": each theme then brings the picture that fits it. It is off at first.
+- New page colours: Green black, Warm black, Indigo and Moss. New headings: Gold and sand. New borders: A light edge.
+- Aurora has the look of version 1.2.0 again.
+- Better drawings of ten styles: Candle, Light ribbons, Midnight sun, Bamboo grove, Night train, Lava lamp, Fireplace and more.
+- The background does not turn black for a moment any more when the size of the note area changes.
+- The page colour works now without the Vaultscape theme too. Before, only the side panels changed.
+
 ## 2.0.1
 
 - The choices of the Style Settings plugin for the Vaultscape theme stay now while the plugin is on. Before, the plugin removed them.

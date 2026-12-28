@@ -317,6 +317,64 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-tab .vaultscape-note.vaultscape-empty { margin: 0 0 14px; }
 .vaultscape-tab .vaultscape-note.vaultscape-about { margin: -2px 0 6px; }
 
+/* The Theme tab: four parts, the theme cards, and a small window of Obsidian on
+   the live picture. */
+.vaultscape-seg { display: flex; gap: 2px; margin: 8px 0 12px; padding: 3px; border: var(--vaultscape-edge); border-radius: var(--radius-m); }
+.vaultscape-tab .vaultscape-seg button { flex: 1 1 0; height: auto; padding: 4px 8px; border: 0; background: transparent; box-shadow: none; font-size: var(--font-ui-small); white-space: nowrap; color: var(--text-muted); cursor: pointer; }
+.vaultscape-tab .vaultscape-seg button.is-active { background: var(--background-modifier-hover); color: var(--text-normal); font-weight: 600; }
+.vaultscape-theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; margin: 8px 0 10px; }
+.vaultscape-tab button.vaultscape-theme-card { display: block; height: auto; padding: 8px 10px; text-align: left; border: var(--vaultscape-edge); border-radius: var(--radius-m); background: transparent; box-shadow: none; cursor: pointer; }
+.vaultscape-tab button.vaultscape-theme-card.is-active { border-color: var(--interactive-accent); outline: 1px solid var(--interactive-accent); }
+.vaultscape-dots { display: flex; gap: 4px; margin-bottom: 5px; }
+.vaultscape-dots span { width: 11px; height: 11px; border-radius: 50%; background: var(--vaultscape-dot); box-shadow: 0 0 0 1px var(--background-modifier-border-hover); }
+.vaultscape-theme-name, .vaultscape-theme-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+.vaultscape-theme-name { font-size: var(--font-ui-small); font-weight: 600; color: var(--text-normal); }
+.vaultscape-theme-about { font-size: 11.5px; color: var(--text-muted); }
+.vaultscape-foot { margin-top: 12px; }
+
+.vaultscape-mock, .vaultscape-mock-contrast { display: none; }
+.vaultscape-preview.is-theme { max-height: 290px; min-height: 250px; }
+.vaultscape-preview.is-theme .vaultscape-preview-text, .vaultscape-preview.is-theme .vaultscape-preview-hint { display: none; }
+.is-theme .vaultscape-mock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 19% minmax(0, 1fr) 21%;
+  gap: var(--m-gap);
+  padding: var(--m-gap) var(--m-gap) 32px;
+  pointer-events: none;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--m-text);
+}
+.vaultscape-mock-side { z-index: 1; overflow: hidden; padding: 8px; border: 1px solid var(--m-edge); border-radius: var(--m-radius); background: var(--m-side); box-shadow: var(--m-shadow); }
+.vaultscape-mock-side div { padding: 1px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.8; }
+.vaultscape-mock-side div.is-on { border-radius: 4px; background: color-mix(in srgb, var(--m-accent) 18%, transparent); opacity: 1; }
+.vaultscape-mock-side .vaultscape-mock-h2 { font-size: 12.5px; opacity: 1; }
+/* The note lets the picture through. Its outer shadow is the colour of the window. */
+.vaultscape-mock-note { display: flex; justify-content: center; border-radius: var(--m-radius); outline: 1px solid var(--m-edge); outline-offset: -1px; box-shadow: var(--m-shadow), 0 0 0 600px var(--m-void); }
+.vaultscape-mock-text { width: 78%; margin: 8px 0; padding: 6px 14px; }
+.veil-feather .vaultscape-mock-text { background: radial-gradient(closest-side, var(--m-veil) 62%, transparent); }
+.veil-card .vaultscape-mock-text { background: var(--m-veil); border: 1px solid var(--m-edge); border-radius: var(--m-radius); }
+.veil-pane .vaultscape-mock-note { background: var(--m-veil); }
+.vaultscape-mock-h1 { font-size: 17px; font-weight: 700; }
+.vaultscape-mock-h2 { margin: 2px 0; font-size: 14px; font-weight: 600; color: var(--m-h2); }
+.type-editorial .vaultscape-mock-h1, .type-editorial .vaultscape-mock-h2 { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; }
+.type-technical .vaultscape-mock-side { font-family: var(--font-monospace, Consolas, monospace); font-size: 10.5px; }
+.vaultscape-mock-link { color: var(--m-accent); text-decoration: underline; }
+.vaultscape-mock-box { margin: 7px 0; padding: 5px 10px; border: 1px solid var(--m-edge); border-radius: calc(var(--m-radius) * 0.7); background: var(--m-box); }
+.vaultscape-mock-tags { display: flex; gap: 6px; }
+.vaultscape-mock-tags span { padding: 0 8px; border-radius: 99px; background: color-mix(in srgb, var(--m-accent) 18%, transparent); color: var(--m-accent); }
+.vaultscape-mock-tags span.is-solid { border-radius: 5px; background: var(--m-accent); color: var(--m-ink); }
+.vaultscape-mock-dock { position: absolute; bottom: 5px; left: 50%; display: flex; gap: 9px; padding: 3px 10px; transform: translateX(-50%); transform-origin: bottom; border: 1px solid transparent; border-radius: 99px; }
+.vaultscape-mock-dock svg { display: block; width: calc(12px * var(--m-zoom)); height: calc(12px * var(--m-zoom)); }
+.dock-dock .vaultscape-mock-dock { border-color: var(--m-edge); background: var(--m-side); }
+.dock-left .vaultscape-mock-dock { left: 12px; transform: none; }
+.is-theme .vaultscape-mock-contrast { position: absolute; right: 10px; bottom: 7px; display: flex; gap: 5px; font-size: 10.5px; line-height: 1.5; }
+.vaultscape-mock-contrast span { padding: 0 6px; border-radius: 4px; background: rgb(0 0 0 / 45%); color: #7fdcb4; white-space: nowrap; }
+.vaultscape-mock-contrast span.is-low { color: #f2c57c; }
+
 /* A part that you can fold. */
 .vaultscape-box { margin-top: 10px; padding-top: 6px; border-top: var(--vaultscape-edge); }
 .vaultscape-box > summary { padding: 2px 0; font-size: var(--font-ui-small); color: var(--text-muted); cursor: pointer; }
@@ -333,6 +391,7 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 /* "Change the colours of Obsidian" on a theme that is not the Vaultscape theme.
    These classes are there only while that is on. */
 body.vs-studio-fallback {
+  --background-primary: var(--vs-studio-bg);
   --background-secondary: var(--vs-studio-sidebar-bg);
   --text-normal: var(--vs-studio-text);
 }
@@ -377,6 +436,7 @@ body.vs-studio-fallback.vaultscape-on.vs-veil-pane .workspace-split.mod-root .vi
 @media (hover: hover) and (pointer: fine) {
   .vaultscape-tab button.vaultscape-chip:hover { color: var(--text-normal); border-color: var(--text-faint); }
   .vaultscape-tab button.vaultscape-tab-button:hover { color: var(--text-normal); }
+  .vaultscape-tab button.vaultscape-theme-card:hover,
   .vaultscape-tab button.vaultscape-style-card:hover { border-color: var(--text-faint); }
   .vaultscape-tab button.vaultscape-reset:hover { color: var(--text-normal); }
   .vaultscape-tab input.vaultscape-num:hover { border-color: var(--background-modifier-border); }
@@ -385,6 +445,10 @@ body.vs-studio-fallback.vaultscape-on.vs-veil-pane .workspace-split.mod-root .vi
 .is-phone .vaultscape-preview { max-height: 150px; }
 .is-phone .vaultscape-preview-text { width: 60%; }
 .is-phone .vaultscape-tab button.vaultscape-chip { padding: 10px 12px; }
+.is-phone .vaultscape-preview.is-theme { max-height: 230px; min-height: 210px; }
+.is-phone .vaultscape-mock { grid-template-columns: minmax(0, 1fr); }
+.is-phone .vaultscape-mock-side, .is-phone .vaultscape-mock-dock { display: none; }
+.is-phone .vaultscape-tab .vaultscape-seg button { padding: 10px 4px; }
 .is-phone .vaultscape-feel-name { width: 100%; }
 .is-phone .vaultscape-tabs { gap: 0; justify-content: space-between; }
 .is-phone .vaultscape-tab button.vaultscape-tab-button { padding: 10px 6px; }
