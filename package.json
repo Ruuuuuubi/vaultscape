@@ -1,6 +1,6 @@
 {
 	"name": "vaultscape",
-	"version": "2.2.0",
+	"version": "2.3.0",
 	"description": "Moving backgrounds behind your notes, for Obsidian.",
 	"private": true,
 	"type": "module",

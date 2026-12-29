@@ -31,6 +31,8 @@ export interface ThemeStudioConfig {
     textLight: string;
     headLight: string;
     typeVoice: "clean" | "editorial" | "technical";
+    // The easy to read font. It is yours, so it is not a part of a theme that you choose or share.
+    readFont: boolean;
     borderStyle: "subtle" | "crisp" | "minimal" | "elevation" | "glow";
     // Cards and the icon bar
     cards: boolean;
@@ -67,6 +69,7 @@ export const THEME_STUDIO_DEFAULTS: ThemeStudioConfig = {
     textLight: "",
     headLight: "",
     typeVoice: "clean",
+    readFont: false,
     borderStyle: "subtle",
     cards: true,
     cardGap: 8,
@@ -313,7 +316,7 @@ const MANAGED_CLASSES = [
     "vs-surface-nordic", "vs-surface-espresso", "vs-surface-forest", "vs-surface-amethyst", "vs-surface-green", "vs-surface-ink", "vs-surface-indigo", "vs-surface-moss", "vs-surface-custom",
     "vs-light-alabaster", "vs-light-mist", "vs-light-parchment", "vs-light-custom",
     "vs-headings-classic", "vs-headings-sand", "vs-headings-nordic", "vs-headings-hearth", "vs-headings-emerald", "vs-headings-mono",
-    "vs-type-clean", "vs-type-editorial", "vs-type-technical",
+    "vs-type-clean", "vs-type-editorial", "vs-type-technical", "vs-font-readable",
     "vs-border-subtle", "vs-border-crisp", "vs-border-minimal", "vs-border-elevation", "vs-border-glow",
     "vs-ribbon-dock", "vs-ribbon-bar", "vs-ribbon-left",
     "vs-own-side", "vs-own-text", "vs-own-head",
@@ -402,6 +405,7 @@ export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
     );
     if (!hasTheme) body.classList.add("vs-studio-fallback");
     if (!cfg.cards) body.classList.add("vs-cards-off");
+    if (cfg.readFont) body.classList.add("vs-font-readable");
     // Both classes: the version 1.1 of the theme knows only the first one.
     for (const [cls] of THEME_HELPERS) body.classList.add(cfg.helpersOff.includes(cls) ? `${cls}-off` : cls);
 
@@ -537,6 +541,7 @@ export function readThemeStudio(raw: unknown): ThemeStudioConfig {
     const t: ThemeStudioConfig = { ...THEME_STUDIO_DEFAULTS, ...cleanTheme(saved) };
     t.enabled = saved.enabled === true;
     t.cardScene = saved.cardScene === true;
+    t.readFont = saved.readFont === true;
     if (typeof saved.calendarZoom === "number") t.calendarZoom = Math.min(160, Math.max(80, saved.calendarZoom));
     const off: unknown = saved.helpersOff;
     // Always a new list, so that a change never reaches the default values.

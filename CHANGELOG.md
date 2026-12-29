@@ -1,5 +1,9 @@
 # Change log
 
+## 2.3.0
+
+- An easy to read font, made for people with low vision: Theme, Reading, Easy to read font. It stays on when you choose a different theme. It needs version 1.3.0 of the Vaultscape theme, and nothing is downloaded.
+
 ## 2.2.0
 
 - Your own themes. Save the colours, the cards and the background under a name. Copy a theme as text for a friend, and paste the theme of a friend with one click.

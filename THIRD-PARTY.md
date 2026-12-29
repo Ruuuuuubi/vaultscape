@@ -1,6 +1,6 @@
 # Third-party notices
 
-The plugin file `main.js` contains one short piece of code from another author.
+The plugin file `main.js` contains one short piece of code from another author. The file `theme.css` of the Vaultscape theme contains a font.
 
 ## Hash without Sine
 
@@ -32,6 +32,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Atkinson Hyperlegible Next
+
+The easy to read font in `theme/Vaultscape/theme.css`. Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors.
+Source: <https://github.com/googlefonts/atkinson-hyperlegible-next>
+
+The font has the SIL Open Font License 1.1. The full text is in `theme.css`, next to the font.
 
 ## Credit
 

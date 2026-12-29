@@ -141,6 +141,6 @@ npm run build
 
 Vaultscape has the [MIT licence](LICENSE). The logo and the pictures on this page belong to the project and have the same licence.
 
-One short function comes from another author, also with the MIT licence. See [THIRD-PARTY.md](THIRD-PARTY.md).
+One short function comes from another author, also with the MIT licence. The font in the theme has the SIL Open Font License 1.1. See [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Vaultscape is a community plugin. It is not made or endorsed by Obsidian.

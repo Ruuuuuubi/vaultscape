@@ -18,6 +18,8 @@ There are two ways. Use one of them:
 
 You can change the shade behind the text, the colours of the page and the headings, the cards, the borders and the place of the icon bar. The accent colour is the one of Obsidian, or your own.
 
+Under **Text and headings** there is a font that is easy to read, made for people with low vision. It is off at first.
+
 Under **Buttons and small helpers** there are more switches. All of them are on at first, and you can switch off each one:
 
 - Tabs above the cards. Off: the tabs stand inside the card.
@@ -36,3 +38,5 @@ Notes can use these classes in the property `cssclasses`: `wide`, `wide-page`, `
 ## Licence
 
 MIT, the same as the plugin.
+
+The easy to read font is Atkinson Hyperlegible Next, with the SIL Open Font License 1.1. The font and its licence are at the end of `theme.css`. Nothing is downloaded.

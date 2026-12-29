@@ -985,6 +985,10 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         slide(left, "Shade strength", "", "veilOpacity", 0, 95);
         if (hasTheme) slide(left, "Shade blur", "", "veilBlur", 0, 24);
         choose(left, "Text", "Brighter text is easier to read.", CONTRAST_MODES, "contrast");
+        if (hasTheme) {
+            new Setting(left).setName("Easy to read font").setDesc("Stays on in each theme.")
+                .addToggle((g) => g.setValue(t.readFont).onChange((v) => { t.readFont = v; apply(); }));
+        }
         this.title(right, "Side panels and boxes");
         slide(right, "Darker side panels", "", "sidebarDarken", 0, 65);
         if (hasTheme) {
@@ -1020,7 +1024,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         if (!hasTheme) parts.layout.createDiv({ cls: "vaultscape-note", text: "Cards, icons and more helpers need the Vaultscape theme: Settings, Appearance, Themes, Manage, then search for Vaultscape." });
 
         const foot = el.createDiv({ cls: "vaultscape-chips vaultscape-foot" });
-        this.chip(foot, "Reset", () => { Object.assign(t, THEME_STUDIO_DEFAULTS, { enabled: true, helpersOff: [] }); apply(); this.controls(); });
+        this.chip(foot, "Reset", () => { Object.assign(t, THEME_STUDIO_DEFAULTS, { enabled: true, helpersOff: [], readFont: t.readFont }); apply(); this.controls(); });
         this.chip(foot, "Copy as CSS", () => {
             void navigator.clipboard?.writeText(buildStandaloneSnippet(t, this.app.vault.configDir));
             new Notice("Vaultscape: copied. You can use it as a CSS snippet.");
