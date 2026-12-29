@@ -43,6 +43,7 @@ export interface ThemeStudioConfig {
     // Small helpers of the Vaultscape theme that are off, by class (see THEME_HELPERS).
     helpersOff: string[];
     calendarZoom: number;      // 80..160 (%)
+    wideGap: number;           // 0..80 (px), at each side of a note with the class wide-page
     cardScene: boolean;        // a theme card also chooses its background
 }
 
@@ -78,6 +79,7 @@ export const THEME_STUDIO_DEFAULTS: ThemeStudioConfig = {
     ribbonZoom: 150,
     helpersOff: [],
     calendarZoom: 100,
+    wideGap: 10,
     cardScene: false,
 };
 
@@ -326,7 +328,7 @@ const MANAGED_CLASSES = [
 
 const MANAGED_PROPS = [
     "--vs-veil-opacity", "--vs-veil-blur", "--vs-sidebar-darken", "--vs-sidebar-opacity",
-    "--vs-card-opacity", "--vs-glass-blur", "--vs-card-gap", "--vs-card-radius", "--vs-ribbon-zoom", "--vs-calendar-zoom",
+    "--vs-card-opacity", "--vs-glass-blur", "--vs-card-gap", "--vs-card-radius", "--vs-ribbon-zoom", "--vs-calendar-zoom", "--vs-wide-gap",
     "--vs-custom-accent", "--vs-accent", "--interactive-accent", "--color-accent", "--text-accent",
     "--tag-color", "--text-on-accent",
     "--vs-own-side", "--vs-own-text", "--vs-own-head",
@@ -420,6 +422,7 @@ export function applyThemeStudio(doc: Document, cfg: ThemeStudioConfig): void {
         "--vs-card-radius": `${cfg.cardRadius}px`,
         "--vs-ribbon-zoom": (cfg.ribbonZoom / 100).toFixed(2),
         "--vs-calendar-zoom": (cfg.calendarZoom / 100).toFixed(2),
+        "--vs-wide-gap": `${cfg.wideGap}px`,
     };
 
     if (exact) {
@@ -543,6 +546,7 @@ export function readThemeStudio(raw: unknown): ThemeStudioConfig {
     t.cardScene = saved.cardScene === true;
     t.readFont = saved.readFont === true;
     if (typeof saved.calendarZoom === "number") t.calendarZoom = Math.min(160, Math.max(80, saved.calendarZoom));
+    if (typeof saved.wideGap === "number") t.wideGap = Math.min(80, Math.max(0, saved.wideGap));
     const off: unknown = saved.helpersOff;
     // Always a new list, so that a change never reaches the default values.
     t.helpersOff = THEME_HELPERS.map(([cls]) => cls).filter((cls) => Array.isArray(off) && off.includes(cls));

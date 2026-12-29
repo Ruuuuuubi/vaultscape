@@ -68,7 +68,7 @@ Above the tabs are the two main controls: **Visibility**, and **Overall feel** w
 
 The [Vaultscape theme](https://github.com/Ruuuuuubi/vaultscape-theme) fits the plugin. It is optional. The plugin works with each theme, and the theme works without the plugin.
 
-The icon bar stands in the middle of the bottom edge, the tabs stand above the cards, and the buttons of the side panels are in the two lower corners. Small helpers make the properties smaller, hide a double title, or show the size of a pane while you change it. You can switch off each one.
+The icon bar stands in the middle of the bottom edge, the tabs stand above the cards, and the buttons of the side panels are in the two lower corners. Small helpers make the properties smaller, hide a double title, or show the size of a pane while you change it. You can switch off each one. A note can also use the full width of the pane: add `cssclasses: wide-page` to its properties. The [page of the theme](https://github.com/Ruuuuuubi/vaultscape-theme#in-a-note) shows all these names.
 
 | Dark | Light |
 |---|---|

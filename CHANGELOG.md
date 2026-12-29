@@ -3,6 +3,7 @@
 ## 2.3.0
 
 - An easy to read font, made for people with low vision: Theme, Reading, Easy to read font. It stays on when you choose a different theme. It needs version 1.3.0 of the Vaultscape theme, and nothing is downloaded.
+- Wide pages: a note with the property `cssclasses: wide-page` uses the full width. You can set the gap at the sides: Theme, Cards and icons, Side gap. The settings page also shows `no-padding` and `no-title`.
 
 ## 2.2.0
 

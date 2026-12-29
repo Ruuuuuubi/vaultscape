@@ -1023,6 +1023,15 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.toggleRow(sides[1], "Centre button in the graph", "Shows the whole graph again.", "bgGraphButton", () => this.plugin.graph.sync());
         if (!hasTheme) parts.layout.createDiv({ cls: "vaultscape-note", text: "Cards, icons and more helpers need the Vaultscape theme: Settings, Appearance, Themes, Manage, then search for Vaultscape." });
 
+        if (hasTheme) {
+            this.title(parts.layout, "Wide pages").addClass("vaultscape-part");
+            const [gap] = this.columns(parts.layout);
+            slide(gap, "Side gap", "Space left and right of a wide page.", "wideGap", 0, 80, 2);
+            const how = parts.layout.createDiv({ cls: "vaultscape-note" });
+            how.append("In the properties of a note, add ", createEl("code", { text: "cssclasses" }), " with ", createEl("code", { text: "wide-page" }),
+                " for the full width, ", createEl("code", { text: "no-padding" }), " for almost no gap, or ", createEl("code", { text: "no-title" }), " to hide the title.");
+        }
+
         const foot = el.createDiv({ cls: "vaultscape-chips vaultscape-foot" });
         this.chip(foot, "Reset", () => { Object.assign(t, THEME_STUDIO_DEFAULTS, { enabled: true, helpersOff: [], readFont: t.readFont }); apply(); this.controls(); });
         this.chip(foot, "Copy as CSS", () => {
