@@ -1,5 +1,5 @@
 import type { Job } from "./renderer";
-import { AbstractInputSuggest, type App, Menu, Modal, Notice, Platform, PluginSettingTab, setIcon, Setting, type TFile, type TFolder } from "obsidian";
+import { AbstractInputSuggest, type App, Menu, Modal, Notice, Platform, PluginSettingTab, setIcon, Setting, type SettingDefinitionItem, type TFile, type TFolder } from "obsidian";
 import { ASTRO_PRESETS, formatAstroSummary } from "./astro";
 import { ATMOS_MODES, BLEND_MODES, CIRCADIAN_LABELS, type CircadianSlot, HARMONY_MODES, hexRgb, hslHex, rgbHex, REACT_MODES, type Rgb, ROTATE_OPTIONS, ROTATE_POOLS } from "./colors";
 import { FOCUS_STYLES } from "./focus";
@@ -7,6 +7,7 @@ import type VaultscapePlugin from "./main";
 import { ACCEPT, addMedia, isVideo, listMedia, mediaThumb } from "./media";
 import { Preview } from "./preview";
 import { DEFAULTS, MAX_IDLE, type VaultscapeSettings, type NumberKey, type OwnLook, paramOf, type SceneRule, setParam, STYLE_KEYS, styleDefaults, switchStyle, type ToggleKey, TOPO_KEYS, valuesOf } from "./settings";
+import { type IndexEntry, SETTINGS_INDEX } from "./settings-index";
 import { hasZoom } from "./shaders/index";
 import { DITHER_MODES, FEEL_PRESETS, POS_STYLES, START_STYLES, STYLE_ABOUT, STYLE_GROUPS, STYLE_TEXT, STYLES, TINTS } from "./styles/catalogue";
 import { LOOKS } from "./styles/looks";
@@ -145,10 +146,45 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.changed();
     }
 
+    /* Obsidian before version 1.13 calls this. */
+    display(): void { this.draw(this.containerEl); }
+
+    /* Obsidian 1.13 and later: the whole page is one row that draws itself. The
+     * second group never shows. It tells the search of Obsidian what is on the page. */
+    getSettingDefinitions(): SettingDefinitionItem[] {
+        return [
+            { type: "group", cls: "vaultscape-page", items: [{ name: "Vaultscape", searchable: false, render: (row) => {
+                row.settingEl.removeClass("setting-item");
+                this.draw(row.settingEl);
+            } }] },
+            { type: "group", id: "vaultscape-index", cls: "vaultscape-index", items: SETTINGS_INDEX.map((e) => ({ name: e.name, aliases: e.words, render: (row) => {
+                // A click on a search result marks this hidden row, so mark the real one.
+                const watch = new MutationObserver(() => { if (row.settingEl.hasClass("is-flashing")) this.goTo(e); });
+                watch.observe(row.settingEl, { attributeFilter: ["class"] });
+                return () => watch.disconnect();
+            } })) },
+        ];
+    }
+    private goTo(e: IndexEntry): void {
+        if (!this.preview) return;
+        const [tab, part] = e.tab.split(":"), row = e.row ?? e.name;
+        this.open = tab as Tab;
+        this.themeOpen = part ?? "cards";
+        if (row === "Folder in the vault") { this.search = ""; this.group = MINE; this.filter(); this.drawThumbs(this.shown()); }
+        this.refresh();
+        this.showTab();
+        const pane = this.panes[tab], names = [this.topBox, pane].flatMap((box) => [...box.querySelectorAll<HTMLElement>(".vaultscape-row-name, .setting-item-name, .vaultscape-title > span, .vaultscape-feel-name, summary")]);
+        const find = (text?: string) => names.find((n) => n.textContent === text && n.isShown());
+        const name = find(row) ?? find(e.near), box = name?.closest<HTMLElement>(".vaultscape-row, .setting-item, .vaultscape-title, .vaultscape-feel, summary") ?? pane.querySelector<HTMLElement>(".vaultscape-find");
+        box?.scrollIntoView({ block: "center" });
+        box?.addClass("vaultscape-found");
+        window.setTimeout(() => box?.removeClass("vaultscape-found"), 1800);
+    }
+
     /* A live picture, two controls for everything, then six tabs. */
-    display(): void {
+    private draw(el: HTMLElement): void {
         this.closePreview();
-        const el = this.containerEl, bg = this.plugin.background;
+        const bg = this.plugin.background;
         el.empty();
         el.addClass("vaultscape-tab");
 
@@ -191,7 +227,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.grid = pane.createDiv({ cls: "vaultscape-style-grid" });
         this.emptyNote = pane.createDiv({ cls: "vaultscape-note vaultscape-empty" });
         this.cards = {};
-        this.watcher = new (this.containerEl.win as Window & typeof globalThis).IntersectionObserver((list) => {
+        this.watcher = new (this.containerEl.win as Window & { IntersectionObserver: typeof IntersectionObserver }).IntersectionObserver((list) => {
             for (const e of list) {
                 const st = (e.target as HTMLElement).dataset.style ?? "";
                 if (e.isIntersecting) this.inView.add(st); else this.inView.delete(st);
@@ -759,7 +795,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         show();
         new Setting(parent).setName("On the page").setDesc("How the picture fits the page.").addDropdown((d) => {
             d.addOptions(FITS).onChange((v) => { setParam(this.s, st, OWN.fit, Number(v)); this.refresh(); });
-            this.sync.push(() => d.setValue(String(paramOf(this.s, st, OWN.fit))));
+            this.sync.push(() => { d.setValue(String(paramOf(this.s, st, OWN.fit))); });
         });
         new Setting(parent).setName("Mirror").setDesc("Left becomes right.").addToggle((t) => {
             t.setValue(paramOf(this.s, st, OWN.mirror) === 1).onChange((v) => { setParam(this.s, st, OWN.mirror, v ? 1 : 0); this.changed(); });
@@ -829,11 +865,11 @@ export class VaultscapeSettingTab extends PluginSettingTab {
 
         this.toggleRow(left, "Draw with dots", always ? "This style always has dots." : "As an old print or an old screen.", "bgDither", again);
         only(() => s.bgDither || always,
-            this.choice(left, "Dot pattern", "How the dots are placed.", DITHER_MODES, () => s.bgDitherMode, (v) => { s.bgDitherMode = v; }),
+            this.choice(left, "Dot pattern", "The order of the dots.", DITHER_MODES, () => s.bgDitherMode, (v) => { s.bgDitherMode = v; }),
             this.valueRow(left, "Dot size", "How large each dot is.", "bgDot", 1, 8, 1));
         this.choice(left, "Weather and light", "On top of the style.", ATMOS_MODES, () => s.bgAtmos, (v) => { s.bgAtmos = v; again(); });
         only(() => s.bgAtmos !== "off", this.valueRow(left, "Its strength", "", "bgAtmosStrength", 10, 100, 5));
-        this.choice(left, "Second style", "Mixed with this one. Uses more power.", { "": "None", ...STYLES }, () => s.bgBlendStyle, (v) => { s.bgBlendStyle = v; again(); });
+        this.choice(left, "Second style", "Mixed in. Uses more power.", { "": "None", ...STYLES }, () => s.bgBlendStyle, (v) => { s.bgBlendStyle = v; again(); });
         only(() => !!s.bgBlendStyle,
             this.choice(left, "How they mix", "", BLEND_MODES, () => s.bgBlendMode, (v) => { s.bgBlendMode = v; }),
             this.valueRow(left, "Its strength", "", "bgBlendMix", 5, 100, 5));
@@ -948,7 +984,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         const isLight = () => doc.body.classList.contains("theme-light");
         const apply = () => { this.plugin.syncThemeStudio(); this.refresh(); };
         const top = el.createDiv({ cls: "vaultscape-rows" });
-        new Setting(top).setName("Change the colours of Obsidian").setDesc("Off: your theme stays as it is.")
+        new Setting(top).setName("Change the colours of Obsidian").setDesc(t.enabled ? "These choices are stronger than the Style Settings plugin." : "Off: your theme stays as it is.")
             .addToggle((g) => g.setValue(t.enabled).onChange((v) => { t.enabled = v; apply(); this.controls(); }));
 
         const bar = el.createDiv({ cls: "vaultscape-seg", attr: { role: "tablist" } });
@@ -1095,7 +1131,7 @@ export class VaultscapeSettingTab extends PluginSettingTab {
         this.title(left, "Ready colours");
         const pages = light ? LIGHT_SURFACES : DARK_SURFACES;
         const list = Object.fromEntries(Object.entries(pages).filter(([k]) => k !== "custom").map(([k, v]) => [k, { label: v.label, dots: [v.bg, v.voidBg, v.text] }]));
-        this.colourChoice(left, "Page", "Side panels and text too.", list, () => t[surface], (v) => { Object.assign(t, { [surface]: v, [side]: "", [text]: "" }); apply(); });
+        this.colourChoice(left, "Page", "And panels and text.", list, () => t[surface], (v) => { Object.assign(t, { [surface]: v, [side]: "", [text]: "" }); apply(); });
         if (hasTheme) {
             const heads = Object.fromEntries(Object.entries(HEADING_PALETTES).map(([k, v]) => [k, { label: v.label, dots: light ? v.light : v.dark }]));
             this.colourChoice(left, "Headings", "", heads, () => (t[head] ? "" : t.headingPalette), (v) => { Object.assign(t, { headingPalette: v, [head]: "" }); apply(); });
@@ -1167,7 +1203,9 @@ export class VaultscapeSettingTab extends PluginSettingTab {
 
     private themeCards(el: HTMLElement, isLight: () => boolean): void {
         const s = this.s, t = s.bgTheme, mode = isLight(), list = s.bgThemes;
-        const head = this.title(el, "Your themes"), tools = head.createDiv({ cls: "vaultscape-chips vaultscape-title-tools" });
+        const head = this.title(el, "Your themes");
+        head.addClass("has-tools");
+        const tools = head.createDiv({ cls: "vaultscape-chips vaultscape-title-tools" });
         const same = (o: OwnTheme) => t.enabled && Object.entries(o.set).every(([k, v]) => t[k as keyof ThemeStudioConfig] === v);
         if (t.enabled) {
             this.chip(tools, "Save this theme", () => { this.naming = !this.naming; this.controls(); }, "plus");

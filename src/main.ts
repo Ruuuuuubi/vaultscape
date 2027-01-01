@@ -94,8 +94,10 @@ export default class VaultscapePlugin extends Plugin {
             this.unloaded = true;
             this.background.stop();
             this.background.dropMedia();
-            for (const doc of this.studioDocs) clearThemeStudio(doc);
+            const removed = [...this.studioDocs].filter((doc) => clearThemeStudio(doc));
             this.studioDocs.clear();
+            // The Style Settings plugin then sets its own choices again.
+            if (removed.length) this.app.workspace.trigger("parse-style-settings");
         });
         // When Obsidian starts, it loads the plugins before the layout. Until
         // the layout is ready, workspace.rootSplit is null.

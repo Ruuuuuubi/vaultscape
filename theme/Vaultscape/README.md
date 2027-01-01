@@ -11,14 +11,16 @@ It fits the Vaultscape plugin, but it also works without it. Without the plugin,
 
 ## Change it
 
-There are two ways. Use one of them:
+There are two ways, with the same ready themes:
 
-- The Vaultscape plugin: **Settings > Vaultscape > Theme**.
-- The Style Settings plugin: **Vaultscape theme**.
+- **Style Settings plugin.** Install it from **Settings > Community plugins**. Then open **Settings > Style Settings > Vaultscape theme**. Under **Start here**, choose a ready theme. Open a part below to change more: your choice there is stronger than the ready theme.
+- **Vaultscape plugin.** Open **Settings > Vaultscape > Theme**. There you can also see a live picture, save your own themes and share them.
+
+You can have both plugins. While **Change the colours of Obsidian** is on in the Vaultscape plugin, that plugin decides. Switch it off, and your choices in Style Settings come back.
 
 You can change the shade behind the text, the colours of the page and the headings, the cards, the borders and the place of the icon bar. The accent colour is the one of Obsidian, or your own.
 
-Under **Text and headings** there is a font that is easy to read, made for people with low vision. It is off at first.
+Under **Start here** there is a font that is easy to read, made for people with low vision. It is off at first.
 
 Under **Buttons and small helpers** there are more switches. All of them are on at first, and you can switch off each one:
 

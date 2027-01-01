@@ -311,7 +311,11 @@ export function schemeFrom(seed: string, isLight: boolean, turn = 0.09): Partial
     };
 }
 
+/* The ready themes are also in the theme itself, for the Style Settings plugin. */
+export function readyClass(name: string): string { return `vs-ready-${name.toLowerCase().replace(/ /g, "-")}`; }
+
 const MANAGED_CLASSES = [
+    "vs-ready-none", ...THEME_CARDS.map((c) => readyClass(c.name)),
     "vs-veil-feather", "vs-veil-card", "vs-veil-pane", "vs-veil-off",
     "vs-contrast-standard", "vs-contrast-high", "vs-contrast-max",
     "vs-surface-slate", "vs-surface-deep", "vs-surface-graphite", "vs-surface-carbon", "vs-surface-oled",

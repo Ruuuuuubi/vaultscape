@@ -1,5 +1,13 @@
 # Change log
 
+## 2.4.0
+
+- The search in the settings of Obsidian finds the settings of Vaultscape. Type "rain" or "battery", for example. A click opens the right tab and marks the row. This needs Obsidian 1.13 or later.
+- The Vaultscape theme and the Style Settings plugin work better together. Theme 1.4.0 has the 14 ready-made themes there too. When you switch off this plugin, your choices in Style Settings come back at once.
+- Repaired: with your own accent colour, a button and a link kept the old colour while the mouse was on them.
+- The rows of the settings page stand closer together.
+- The code follows more of the recommendations of Obsidian. There is a guide for people who want to help: CONTRIBUTING.md.
+
 ## 2.3.0
 
 - An easy to read font, made for people with low vision: Theme, Reading, Easy to read font. It stays on when you choose a different theme. It needs version 1.3.0 of the Vaultscape theme, and nothing is downloaded.

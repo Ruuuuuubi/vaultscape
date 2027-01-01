@@ -33,20 +33,21 @@
 :where(body.vaultscape-on) .workspace-split.mod-root > :not(.vaultscape-canvas):not(.vaultscape-blend):not(.vaultscape-fade) { position: relative; z-index: 1; }
 :where(body.vaultscape-on) .workspace-split.mod-root > .workspace-leaf-resize-handle { position: absolute; }
 
+/* :not(#vaultscape) is always true. It makes these rules stronger than the
+   rules of a theme, for example of the Border theme. */
 body.vaultscape-on .workspace-split.mod-root,
-body.vaultscape-on .workspace-split.mod-root .workspace-tabs,
-body.vaultscape-on .workspace-split.mod-root .workspace-tab-container,
-body.vaultscape-on .workspace-split.mod-root .workspace-leaf,
-body.vaultscape-on .workspace-split.mod-root .workspace-leaf-content,
-body.vaultscape-on .workspace-split.mod-root .view-content,
-body.vaultscape-on .workspace-split.mod-root .view-header,
-body.vaultscape-on .workspace-split.mod-root .markdown-reading-view,
-body.vaultscape-on .workspace-split.mod-root .markdown-preview-view,
-body.vaultscape-on .workspace-split.mod-root .markdown-source-view,
-body.vaultscape-on .workspace-split.mod-root .cm-editor,
-body.vaultscape-on .workspace-split.mod-root .cm-scroller {
-  /* !important: the Border theme sets the tab container with a stronger rule. */
-  background-color: transparent !important;
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .workspace-tabs,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .workspace-tab-container,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .workspace-leaf,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .workspace-leaf-content,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .view-content,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .view-header,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .markdown-reading-view,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .markdown-preview-view,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .markdown-source-view,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .cm-editor,
+body.vaultscape-on:not(#vaultscape) .workspace-split.mod-root .cm-scroller {
+  background-color: transparent;
 }
 
 /* The Border theme colours the tab container with an !important rule that
@@ -125,6 +126,12 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
    everything, and six tabs. Flat buttons with a thin edge. The accent colour
    marks only what is selected. */
 .vaultscape-tab { --vaultscape-edge: 1px solid var(--background-modifier-border); }
+
+/* The page in Obsidian 1.13 and later: one row without the box of a row. */
+.vaultscape-page { --setting-items-divider-width: 0; }
+.vaultscape-page > .setting-items { padding: 0; border: 0; background: none; box-shadow: none; }
+.vaultscape-index { display: none; }
+.vaultscape-tab .vaultscape-found { outline: 2px solid var(--interactive-accent); outline-offset: 3px; border-radius: 6px; }
 
 .vaultscape-preview {
   position: sticky;
@@ -270,7 +277,7 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 
 /* All rows of one column share their widths. The longest name sets the first
    width, so a name stays on one line and the sliders start at one line. */
-.vaultscape-rows { display: grid; grid-template-columns: minmax(0, max-content) minmax(70px, 1fr) 36px 18px; align-content: start; column-gap: 6px; }
+.vaultscape-rows { display: grid; grid-template-columns: minmax(0, max-content) minmax(70px, 1fr) 36px 18px; align-content: start; gap: 0 6px; }
 .vaultscape-rows > * { grid-column: 1 / -1; min-width: 0; }
 .vaultscape-row { display: grid; grid-template-columns: minmax(118px, 1fr) minmax(64px, 42%) 36px 18px; align-items: center; gap: 0 6px; min-height: 28px; padding: 1px 0 3px; }
 @supports (grid-template-columns: subgrid) {
@@ -299,7 +306,7 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 .vaultscape-tab button.vaultscape-reset { width: 20px; height: 22px; padding: 3px; background: transparent; box-shadow: none; color: var(--text-faint); }
 .vaultscape-tab button.vaultscape-reset.is-off { visibility: hidden; }
 
-.vaultscape-tab .vaultscape-rows .setting-item { min-height: 28px; padding: 3px 0; border: 0; background: transparent; }
+.vaultscape-tab .vaultscape-rows .setting-item { min-height: 28px; margin-bottom: 3px; padding: 3px 0; border: 0; background: transparent; }
 .vaultscape-tab .vaultscape-rows .setting-item-info { min-width: 0; margin-right: 8px; }
 .vaultscape-tab .vaultscape-rows .setting-item-name { font-size: var(--font-ui-small); }
 .vaultscape-tab .vaultscape-rows .setting-item-description:empty { display: none; }
@@ -395,7 +402,7 @@ body.vaultscape-on .workspace-split.mod-root .workspace-tab-container {
 /* Your own themes. */
 .vaultscape-title.vaultscape-part { margin-top: 14px; }
 .vaultscape-title-tools { display: inline-flex; margin: 0 0 0 auto; }
-.vaultscape-title:has(.vaultscape-title-tools) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vaultscape-title.has-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .vaultscape-own-theme { position: relative; }
 .vaultscape-tab .vaultscape-own-theme button.vaultscape-theme-card { width: 100%; }
 .vaultscape-own-tools { position: absolute; top: 3px; right: 4px; display: flex; opacity: 0.55; }
@@ -467,8 +474,9 @@ body.vs-studio-fallback.vaultscape-on.vs-veil-feather :is(.markdown-preview-size
   mask-composite: intersect;
 }
 body.vs-studio-fallback.vaultscape-on.vs-veil-card :is(.markdown-preview-sizer, .cm-sizer)::before { border: 1px solid var(--background-modifier-border); }
-body.vs-studio-fallback.vaultscape-on.vs-veil-pane .workspace-split.mod-root .view-content {
-  background-color: var(--vs-studio-veil-bg) !important;
+body.vs-studio-fallback.vaultscape-on.vs-veil-pane:not(#vaultscape) .workspace-split.mod-root .view-content {
+  /* As an image: the Border theme forces the background colour of this part. */
+  background-image: linear-gradient(var(--vs-studio-veil-bg), var(--vs-studio-veil-bg));
   backdrop-filter: blur(var(--vs-veil-blur, 6px));
 }
 

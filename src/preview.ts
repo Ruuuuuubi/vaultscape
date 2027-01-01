@@ -57,8 +57,7 @@ export class Preview {
         if (want === this.blendStyle) return;
         this.stopBlend();
         if (!want) return;
-        const c = this.canvas.doc.createElement("canvas");
-        c.className = "vaultscape-preview-blend";
+        const c = createEl("canvas", { cls: "vaultscape-preview-blend" });
         this.canvas.after(c);
         const gl = glOf(c);
         const job = gl && this.bg.begin(gl, want);

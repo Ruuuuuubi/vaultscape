@@ -45,7 +45,7 @@ The plugin draws each style itself, on the graphics card. You do not have to fin
 
 ## What you can set
 
-Open **Settings > Vaultscape** and click a picture. That is all you need. A live picture at the top shows each change. In many styles you can drag the object in that picture to move it.
+Open **Settings > Vaultscape** and click a picture. That is all you need. The search in the settings of Obsidian also finds each setting (Obsidian 1.13 and later). A live picture at the top shows each change. In many styles you can drag the object in that picture to move it.
 
 Above the tabs are the two main controls: **Visibility**, and **Overall feel** with five steps from Muted to Extreme. The rest is in six tabs:
 
@@ -98,7 +98,7 @@ Measured on one desktop computer (Radeon RX 9070 XT, 2880 x 1800 pixels), the 51
 
 ## Privacy
 
-Vaultscape does not use the network and does not collect data. It does not read or change your notes. In your vault, it reads only the picture folder that you choose, and it writes there only when you add a file or save a picture. With a rule for a tag or a note property, it looks at the tags and the properties of the open note. The sun and the moon come from a calculation on your device. It keeps its settings in its own `data.json`, and the small pictures of the settings page in the local storage of Obsidian on your device.
+Vaultscape does not use the network and does not collect data. It does not read or change your notes. In your vault, it reads only the picture folder that you choose, and it writes there only when you add a file or save a picture. With a rule for a tag or a note property, it looks at the tags and the properties of the open note. The sun and the moon come from a calculation on your device. It keeps its settings in its own `data.json`, and the small pictures of the settings page in the local storage of Obsidian on your device. It uses the clipboard only when you click a button to copy or paste a look or a theme.
 
 ## Install
 
@@ -135,7 +135,7 @@ npm run build
 
 ## Help
 
-[Report a fault or suggest a style](https://github.com/Ruuuuuubi/vaultscape/issues/new/choose). The [change log](CHANGELOG.md) lists what is new in each version.
+[Report a fault or suggest a style](https://github.com/Ruuuuuubi/vaultscape/issues/new/choose). To help with the code, read [CONTRIBUTING.md](CONTRIBUTING.md). The [change log](CHANGELOG.md) lists what is new in each version.
 
 ## Licence
 

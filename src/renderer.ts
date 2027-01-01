@@ -401,8 +401,7 @@ export class Background {
         this.stopBlend();
         const st = this.wantsBlend();
         if (!st || !this.root || !this.canvas) return;
-        const canvas = this.doc.createElement("canvas");
-        canvas.className = "vaultscape-blend";
+        const canvas = this.root.createEl("canvas", { cls: "vaultscape-blend" });
         this.canvas.after(canvas);
         const gl = glOf(canvas);
         const u = gl && this.compile(gl, st);
