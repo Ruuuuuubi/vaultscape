@@ -514,3 +514,6 @@ body.vs-studio-fallback.vaultscape-on.vs-veil-pane:not(#vaultscape) .workspace-s
 .is-phone .vaultscape-tab button.vaultscape-reset { width: 32px; height: 44px; }
 .is-phone .vaultscape-style-grid { max-height: 380px; }
 .is-phone .vaultscape-style-card .vaultscape-star { opacity: 1; width: 28px; height: 28px; }
+
+/* Obsidian hides each button of the graph, and then shows its own by name. */
+.graph-controls.is-close > .vaultscape-centre { display: flex; }

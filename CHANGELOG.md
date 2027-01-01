@@ -1,5 +1,9 @@
 # Change log
 
+## 2.4.1
+
+- Repaired: the button that centres the graph was there, but nobody could see it. It stands below the other buttons of the graph.
+
 ## 2.4.0
 
 - The search in the settings of Obsidian finds the settings of Vaultscape. Type "rain" or "battery", for example. A click opens the right tab and marks the row. This needs Obsidian 1.13 or later.
