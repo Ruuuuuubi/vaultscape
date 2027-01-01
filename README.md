@@ -1,6 +1,8 @@
 <p align="center"><img src="docs/logo.svg" width="120" alt="Vaultscape logo: an arch with hills and a moon"></p>
 <h1 align="center">Vaultscape</h1>
-<p align="center">Slow, moving pictures behind your notes in Obsidian.</p>
+<p align="center"><b>Give your thoughts a place.</b><br>Slow, moving pictures behind your notes in Obsidian.</p>
+
+Thoughts pick things up from their surroundings. A walk by the sea gives you other ideas than a desk in an office. Your notes have surroundings too, and most of the time they are an empty grey page. Vaultscape lets you choose: rain on a window for a slow evening, a fjord for a long text, a night sky for a big question.
 
 ![A tour of twelve styles behind the same note, in dark and light themes and in different colours](docs/showcase.webp)
 
